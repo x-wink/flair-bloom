@@ -2,7 +2,7 @@
 
 #![cfg(windows)]
 
-use crate::dd_common::DdFfi;
+use crate::dd_common::{DdFfi, DdSideButtonMode};
 use qzh_profile::key_id::MouseButton;
 use std::path::Path;
 use tracing::info;
@@ -24,7 +24,7 @@ pub struct DdHidBackend {
 impl DdHidBackend {
     pub fn new(resources_dir: &Path) -> Option<Self> {
         let dll = resources_dir.join(DLL_NAME);
-        let ffi = DdFfi::load(&dll)?;
+        let ffi = DdFfi::load(&dll, DdSideButtonMode::Hid63340StatePatch)?;
         info!("DD-HID 后端初始化成功");
         Some(Self { ffi })
     }
