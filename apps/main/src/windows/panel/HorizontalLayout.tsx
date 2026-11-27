@@ -429,13 +429,18 @@ export default function HorizontalLayout({
           </div>
 
           <div className="hbar-controls">
-            <div className="hbar-interval" data-tour="hbar-interval">
+            <div
+              className="hbar-interval"
+              data-tour="hbar-interval"
+              title="同时设置新建规则的默认间隔"
+            >
               <span>统一间隔</span>
               <IntervalInput
                 value={interval}
                 min={intervalMin}
                 max={intervalMax}
                 onChange={onIntervalChange}
+                commitOnBlur
               />
             </div>
             {windowBinding}

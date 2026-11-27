@@ -2,7 +2,7 @@ use crypto::aes;
 use qzh_format::header::{FileHeader, MAGIC, VERSION};
 use qzh_profile::{
     migrate_profile, Advanced, BurstMode, BurstRule, Hotkeys, KeyId, Profile, ProfileMeta,
-    CURRENT_SCHEMA_VERSION, DEFAULT_INTERVAL_MS,
+    CURRENT_SCHEMA_VERSION, DEFAULT_INTERVAL_MS, MAX_INTERVAL_MS, MIN_INTERVAL_MS,
 };
 use std::{
     path::{Path, PathBuf},
@@ -372,7 +372,7 @@ fn profile_summary(profile: &Profile) -> ProfileSummary {
 
 /// 出厂默认规则（不含 id，调用方负责注入）。抽出此函数避免与
 /// [`create_default_profile`] 漂移。
-fn factory_default_rules() -> Vec<BurstRule> {
+fn factory_default_rules(interval_ms: u32) -> Vec<BurstRule> {
     vec![
         BurstRule {
             id: make_id(),
@@ -380,7 +380,7 @@ fn factory_default_rules() -> Vec<BurstRule> {
             trigger_key: KeyId::Keyboard(0x51), // Q
             steps: vec![qzh_profile::OutputStep {
                 key: KeyId::Keyboard(0x51),
-                interval_ms: DEFAULT_INTERVAL_MS,
+                interval_ms,
             }],
             mode: BurstMode::Hold,
             stop_key: None,
@@ -392,7 +392,7 @@ fn factory_default_rules() -> Vec<BurstRule> {
             trigger_key: KeyId::Keyboard(0x46), // F
             steps: vec![qzh_profile::OutputStep {
                 key: KeyId::Keyboard(0x46),
-                interval_ms: DEFAULT_INTERVAL_MS,
+                interval_ms,
             }],
             mode: BurstMode::Toggle,
             stop_key: None,
@@ -408,6 +408,13 @@ pub(crate) fn create_default_profile(
     engine: &crate::engine::BurstEngine,
 ) -> Result<Profile, String> {
     let now = now_secs();
+    let interval_ms = app
+        .store(crate::STORE_PATH)
+        .ok()
+        .and_then(|store| store.get("defaultIntervalMs"))
+        .and_then(|value| u32::try_from(value.as_u64()?).ok())
+        .filter(|value| (MIN_INTERVAL_MS..=MAX_INTERVAL_MS).contains(value))
+        .unwrap_or(DEFAULT_INTERVAL_MS);
 
     let profile = Profile {
         schema_version: CURRENT_SCHEMA_VERSION,
@@ -419,7 +426,7 @@ pub(crate) fn create_default_profile(
             signature: String::new(),
             window_binding: None,
         },
-        rules: factory_default_rules(),
+        rules: factory_default_rules(interval_ms),
         hotkeys: Hotkeys::for_new_profile(),
         advanced: Advanced {
             default_hotkeys_version: 1,

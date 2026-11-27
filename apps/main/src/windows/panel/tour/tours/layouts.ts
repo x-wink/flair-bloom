@@ -20,7 +20,7 @@ export const layouts: TourDef = {
       id: 'keyboard',
       target: 'hkb-keyboard',
       title: '横版设按键',
-      body: ['横版直接设置按键'],
+      body: ['横版直接设置按键', '横竖共享默认间隔'],
       prepare: (host) => host.setLayout('horizontal'),
     },
     {

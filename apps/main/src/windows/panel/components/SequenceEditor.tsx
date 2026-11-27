@@ -10,6 +10,7 @@ interface Props {
   policy: SlotPolicy;
   min: number;
   max: number;
+  defaultInterval: number;
   onReject: (info: CaptureReject) => void;
   onChange: (steps: OutputStep[]) => void;
   conflicts?: readonly Conflict[];
@@ -20,6 +21,7 @@ export default function SequenceEditor({
   policy,
   min,
   max,
+  defaultInterval,
   onReject,
   onChange,
   conflicts,
@@ -119,9 +121,12 @@ export default function SequenceEditor({
       )}
       {error && <p role="alert">{error}</p>}
       <SequenceRecorder
+        defaultInterval={defaultInterval}
         onRecorded={change}
         canAddStep={steps.length < MAX_OUTPUT_STEPS}
-        onAddStep={() => change([...steps, { ...steps[steps.length - 1] }])}
+        onAddStep={() =>
+          change([...steps, { ...steps[steps.length - 1], interval_ms: defaultInterval }])
+        }
       />
     </section>
   );

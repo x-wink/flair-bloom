@@ -51,6 +51,7 @@ interface Props {
   policies: KeyPolicies;
   intervalMin: number;
   intervalMax: number;
+  defaultInterval: number;
   /** 全部已有分组名，供「移入组」子菜单。 */
   groups: string[];
   drag: CardDragHandlers;
@@ -88,6 +89,7 @@ export default function RuleCard({
   policies,
   intervalMin,
   intervalMax,
+  defaultInterval,
   groups,
   drag,
   onPatch,
@@ -337,6 +339,7 @@ export default function RuleCard({
             policy={policies.target}
             min={intervalMin}
             max={intervalMax}
+            defaultInterval={defaultInterval}
             onReject={onKeyReject}
             onChange={(steps) => onPatch({ steps })}
           />

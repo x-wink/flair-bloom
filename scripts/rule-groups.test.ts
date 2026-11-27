@@ -16,7 +16,7 @@ test('新规则组包含两条停用的同键切换规则，按键为主键区 1
     [49, 50].map((code) => ({
       enabled: false,
       trigger_key: { kind: 'keyboard', code },
-      steps: [{ key: { kind: 'keyboard', code }, interval_ms: 10 }],
+      steps: [{ key: { kind: 'keyboard', code }, interval_ms: 20 }],
       mode: 'toggle',
       stop_key: null,
       group: '规则组 1',

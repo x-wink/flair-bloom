@@ -74,7 +74,7 @@ import {
   ruleGroupNames,
   shouldClearRuleGroupByDefault,
 } from './ruleGroups';
-import { DEFAULT_INTERVAL_MS, newRule } from './ruleDefaults';
+import { DEFAULT_INTERVAL_MS, newRule, retimeMatchingIntervals } from './ruleDefaults';
 import { createToggleFeedbackHandler, type ToggleFeedback } from './toggleFeedback';
 import { useWindowScale } from './useWindowScale';
 import { PANEL_LAYOUT_KEY as LAYOUT_KEY, type PanelLayout } from './windowScale';
@@ -242,6 +242,7 @@ const DEFAULT_PROFILE_NAME = 'defaults';
 // 超发导致停止「收不住」。与后端 MIN_EFFECTIVE_INTERVAL_MS 对齐。
 const MIN_INTERVAL_MS = 10;
 const MAX_INTERVAL_MS = 10000;
+const DEFAULT_INTERVAL_KEY = 'defaultIntervalMs';
 
 type BurstMode = 'hold' | 'toggle';
 type InputMode = 'sendinput' | 'interception' | 'ddsimple' | 'hidstick';
@@ -353,16 +354,15 @@ interface ForkResult {
   path: string;
 }
 
-function defaultRules(): BurstRule[] {
-  return [newRule('toggle'), newRule('hold')];
+function defaultRules(interval?: number): BurstRule[] {
+  return [newRule('toggle', undefined, interval), newRule('hold', undefined, interval)];
 }
 
 /** 横版单键规则：触发键 == 连发键（== 停止键，toggle 时）。 */
 function newSingleKeyRule(key: KeyId, mode: BurstMode, interval: number): BurstRule {
   return {
-    ...newRule(mode, key),
+    ...newRule(mode, key, interval),
     enabled: true,
-    steps: [{ key: key, interval_ms: interval }],
     stop_key: mode === 'toggle' ? key : null,
   };
 }
@@ -591,8 +591,9 @@ export default function PanelApp() {
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', stop);
   }
-  // 横版统一间隔的回退值（无规则时显示用；有规则时显示取自规则本身）
-  const [unifiedInterval, setUnifiedInterval] = useState(DEFAULT_INTERVAL_MS);
+  const [defaultInterval, setDefaultInterval] = useState(DEFAULT_INTERVAL_MS);
+  const defaultIntervalRef = useRef<number>(undefined);
+  const intervalSettingWrite = useRef(Promise.resolve());
   const [hotkeys, setHotkeys] = useState<{
     global_toggle: KeyId | null;
     global_stop: KeyId | null;
@@ -895,6 +896,21 @@ export default function PanelApp() {
 
   useEffect(() => {
     settingsStore
+      .get<number>(DEFAULT_INTERVAL_KEY)
+      .then((ms) => {
+        if (
+          defaultIntervalRef.current === undefined &&
+          typeof ms === 'number' &&
+          Number.isInteger(ms) &&
+          ms >= MIN_INTERVAL_MS &&
+          ms <= MAX_INTERVAL_MS
+        ) {
+          defaultIntervalRef.current = ms;
+          setDefaultInterval(ms);
+        }
+      })
+      .catch(() => {});
+    settingsStore
       .get<boolean>(AUTO_UPDATE_KEY)
       .then((v) => {
         if (typeof v === 'boolean') setAutoUpdate(v);
@@ -1050,8 +1066,9 @@ export default function PanelApp() {
         await refreshList();
       } catch {
         toast.error('初始化默认配置失败');
-        setRules(defaultRules());
-        invoke('set_rules', { rules: defaultRules() }).catch(() => {});
+        const initialRules = defaultRules(defaultIntervalRef.current);
+        setRules(initialRules);
+        invoke('set_rules', { rules: initialRules }).catch(() => {});
       } finally {
         queueMicrotask(() => {
           initialLoadDone.current = true;
@@ -1900,7 +1917,7 @@ export default function PanelApp() {
   }
 
   function addRule(mode: BurstMode = 'hold') {
-    pushRules((prev) => [...prev, newRule(mode)]);
+    pushRules((prev) => [...prev, newRule(mode, undefined, defaultInterval)]);
   }
 
   function removeRule(id: string) {
@@ -1942,17 +1959,13 @@ export default function PanelApp() {
       .catch(() => toast.warning('保存布局失败'));
   }
 
-  // 单键规则（横版可表达的形态）+ 统一间隔显示值
-  const hSingleRules = rules.filter((r) => isSimpleRule(r));
-  const hUnifiedInterval = hSingleRules[0]?.steps[0].interval_ms ?? unifiedInterval;
-
   // 左键点键：无 → 切换 → 长按 → 无 轮换（高级规则键不响应）
   function handleHCycleKey(key: KeyId) {
     const onKey = rules.filter((r) => keyEq(r.trigger_key, key));
     const single = onKey.find((r) => isSimpleRule(r));
     if (onKey.length > 1 || (onKey.length === 1 && !single)) return;
     if (!single) {
-      pushRules((prev) => [...prev, newSingleKeyRule(key, 'toggle', hUnifiedInterval)]);
+      pushRules((prev) => [...prev, newSingleKeyRule(key, 'toggle', defaultInterval)]);
     } else if (single.mode === 'toggle') {
       void handleHSetMode(single, 'hold');
     } else {
@@ -2051,14 +2064,31 @@ export default function PanelApp() {
     pushRules((prev) => prev.filter((r) => !keyEq(r.trigger_key, key)));
   }
 
-  // 统一间隔：批量写入所有单键规则
   function handleHSetInterval(ms: number) {
-    setUnifiedInterval(ms);
-    pushRules((prev) =>
-      prev.map((r) =>
-        isSimpleRule(r) ? { ...r, steps: [{ ...r.steps[0], interval_ms: ms }] } : r,
-      ),
-    );
+    const previous = defaultIntervalRef.current ?? DEFAULT_INTERVAL_MS;
+    if (ms === previous || profilePersistence.isChanging()) return;
+    defaultIntervalRef.current = ms;
+    setDefaultInterval(ms);
+    const current = rulesRef.current;
+    const next = retimeMatchingIntervals(current, previous, ms);
+    const applied = next.some((rule, index) => rule !== current[index])
+      ? pushRules(() => next)
+      : Promise.resolve(true);
+    intervalSettingWrite.current = intervalSettingWrite.current
+      .then(async () => {
+        if (!(await applied)) {
+          if (defaultIntervalRef.current === ms) {
+            defaultIntervalRef.current = previous;
+            setDefaultInterval(previous);
+          }
+          return;
+        }
+        await settingsStore.set(DEFAULT_INTERVAL_KEY, ms);
+        await settingsStore.save();
+      })
+      .catch(() => {
+        toast.warning('保存默认间隔失败');
+      });
   }
 
   function handleHSetGroup(ruleId: string, group: string | null) {
@@ -2070,7 +2100,7 @@ export default function PanelApp() {
   }
 
   function handleNewGroup(moveRuleId?: string) {
-    const next = createRuleGroup(rulesRef.current, moveRuleId);
+    const next = createRuleGroup(rulesRef.current, moveRuleId, defaultInterval);
     pushGroupMove(() => next.rules);
     setFilter('all');
     setCollapsedGroups((previous) => {
@@ -2849,7 +2879,7 @@ export default function PanelApp() {
             activeRuleIds={activeRuleIds}
             pausedRuleIds={pausedRuleIds}
             conflicts={conflicts}
-            interval={hUnifiedInterval}
+            interval={defaultInterval}
             intervalMin={MIN_INTERVAL_MS}
             intervalMax={MAX_INTERVAL_MS}
             onIntervalChange={handleHSetInterval}
@@ -2913,6 +2943,7 @@ export default function PanelApp() {
                 policies={keyPolicies}
                 intervalMin={MIN_INTERVAL_MS}
                 intervalMax={MAX_INTERVAL_MS}
+                defaultInterval={defaultInterval}
                 groups={groupNames}
                 drag={cardDragHandlers(rule)}
                 onPatch={(patch) => updateRule(rule.id, patch)}
