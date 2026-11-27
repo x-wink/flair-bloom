@@ -23,7 +23,7 @@ pub const EXPECTED_RESOURCES: &[ExpectedResource] = &[
         rel: "install-interception.exe",
         label: "install-interception.exe",
         size: 470_528,
-        sha256: "E137863A79DA797F08E7A137280FF2A123809044A888FD75CE9C973198915ABE",
+        sha256: win_driver::interception::INSTALLER_SHA256,
     },
     ExpectedResource {
         rel: "dd63330.dll",

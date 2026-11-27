@@ -9,7 +9,7 @@ pub struct InterceptionReadiness {
 }
 
 pub fn assess_readiness(
-    services: bool,
+    configuration_present: bool,
     slots: Option<&[(i32, String)]>,
     classes: Result<(Vec<u32>, Vec<u32>), String>,
 ) -> InterceptionReadiness {
@@ -24,7 +24,7 @@ pub fn assess_readiness(
         .filter_map(|(id, _)| (11..=20).contains(id).then_some(*id))
         .collect();
     let mut detail = format!(
-        "Interception 服务已注册：{services}；运行通道可打开：{}；可读键盘 {}/10，槽号 {keyboards:?}；可读鼠标 {}/10，槽号 {mice:?}",
+        "检测到 Interception 驱动配置：{configuration_present}；运行通道可打开：{}；可读键盘 {}/10，槽号 {keyboards:?}；可读鼠标 {}/10，槽号 {mice:?}",
         slots.is_some(), keyboards.len(), mice.len()
     );
     let mut warnings = Vec::new();
@@ -53,8 +53,8 @@ pub fn assess_readiness(
         warnings.push("未读取到鼠标设备，键盘仍可使用游戏模式；鼠标注入可能回退通用通道，在游戏中不保证生效。".into());
     }
     let issue = if slots.is_none() {
-        Some(if services {
-            "游戏模式驱动已注册，但运行通道无法打开。首次安装后请重启 Windows；如已重启，请检查权限并退出其他使用 Interception 的程序后重试。".into()
+        Some(if configuration_present {
+            "检测到游戏模式驱动配置，但运行通道无法打开。首次安装后请重启 Windows；如已重启，请检查权限并退出其他使用 Interception 的程序后重试。".into()
         } else {
             "游戏模式驱动未安装，或通道被其他程序占用。请先检查驱动安装状态。".into()
         })

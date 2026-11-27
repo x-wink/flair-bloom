@@ -518,127 +518,88 @@ fn diagnose_dd_hid(_app: &AppHandle) -> Vec<DiagnosticItem> {
 }
 
 #[cfg(windows)]
-fn interception_binary_missing(service: &str) -> bool {
-    let Some(raw) = registry::read_service_image_path(service) else {
-        return false;
-    };
-    let raw = raw.trim_matches('"');
-    let root = std::env::var_os("SystemRoot").map(std::path::PathBuf::from);
-    let path = if let Some(relative) = raw
-        .strip_prefix(r"\systemroot\")
-        .or_else(|| raw.strip_prefix(r"%systemroot%\"))
-    {
-        root.map(|p| p.join(relative))
-    } else if raw.starts_with(r"system32\") {
-        root.map(|p| p.join(raw))
-    } else {
-        let raw = raw.strip_prefix(r"\??\").unwrap_or(raw);
-        let path = std::path::PathBuf::from(raw);
-        (path.is_absolute() && !raw.contains('%')).then_some(path)
-    };
-    path.is_some_and(|path| {
-        std::fs::metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-    })
-}
-
-#[cfg(windows)]
 fn diagnose_interception(app: &AppHandle) -> Vec<DiagnosticItem> {
-    let mut out = Vec::new();
+    use crate::commands::status::DriverStatus;
+
     let health = crate::commands::status::collect_interception_health();
-    let warning = health.warning;
-    let slots = win_input::interception::device_hardware_ids();
-    let api_ok = slots.is_some();
-    let slot_detail = slots
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .map(|(id, hw)| format!("{id}: {hw}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    // 仅当服务键 ImagePath 指向 Interception 的 keyboard.sys / mouse.sys 才视为残留，
-    // 避免把同名第三方服务误判
-    let kbd = registry::is_interception_service("keyboard", "keyboard.sys");
-    let mouse = registry::is_interception_service("mouse", "mouse.sys");
-    let kbd_present_raw = registry::service_key_present("keyboard");
-    let mouse_present_raw = registry::service_key_present("mouse");
-    let foreign_kbd = kbd_present_raw && !kbd;
-    let foreign_mouse = mouse_present_raw && !mouse;
-    let missing_binary = (kbd && interception_binary_missing("keyboard"))
-        || (mouse && interception_binary_missing("mouse"));
-
-    out.push(DiagnosticItem {
-        id: "interception.runtime".to_string(),
-        category: "Interception 驱动".to_string(),
-        label: "运行时可用性".to_string(),
-        severity: if health.issue.is_some()
-            && health.status != crate::commands::status::DriverStatus::NotInstalled
-        {
-            Severity::Error
-        } else {
-            Severity::Info
-        },
-        status: if health.issue.is_none() {
-            ItemStatus::Ok
-        } else {
-            ItemStatus::Missing
-        },
-        detail: format!(
-            "当前模式：{}；保存的模式：{}\n{}\n当前键盘槽：{}\n{}",
-            win_input::current_mode().as_str(),
-            crate::commands::status::collect_configured_input_mode(app),
-            health.detail,
-            win_input::interception::keyboard_slot_status().map_or_else(
-                || "未启用".into(),
-                |(slot, verified)| {
-                    if verified {
-                        format!("{slot}（已验证送达）")
-                    } else {
-                        format!("{slot}（兜底选用，未验证送达）")
-                    }
-                }
+    let mut out = vec![
+        DiagnosticItem {
+            id: "interception.runtime".into(),
+            category: "Interception 驱动".into(),
+            label: "运行通道".into(),
+            severity: if health.status == DriverStatus::Installed && health.issue.is_some() {
+                Severity::Warn
+            } else {
+                Severity::Info
+            },
+            status: if health.issue.is_none() {
+                ItemStatus::Ok
+            } else {
+                ItemStatus::Missing
+            },
+            detail: format!(
+                "当前模式：{}；保存的模式：{}\n{}\n当前键盘槽：{}",
+                win_input::current_mode().as_str(),
+                crate::commands::status::collect_configured_input_mode(app),
+                health.detail,
+                win_input::interception::keyboard_slot_status().map_or_else(
+                    || "未启用".into(),
+                    |(slot, verified)| format!(
+                        "{slot}（{}）",
+                        if verified {
+                            "已验证送达"
+                        } else {
+                            "兜底选用"
+                        }
+                    ),
+                ),
             ),
-            slot_detail
-        ),
-        recommended_action: None,
-    });
-
-    if let Some(detail) = warning {
+            recommended_action: None,
+        },
+        DiagnosticItem {
+            id: "interception.configuration".into(),
+            category: "Interception 驱动".into(),
+            label: "安装前置检查".into(),
+            severity: match health.status {
+                DriverStatus::NeedsCleanup | DriverStatus::PendingReboot => Severity::Warn,
+                DriverStatus::Blocked => Severity::Error,
+                _ => Severity::Info,
+            },
+            status: match health.status {
+                DriverStatus::NeedsCleanup => ItemStatus::Orphan,
+                DriverStatus::Blocked => ItemStatus::Unknown,
+                _ => ItemStatus::Ok,
+            },
+            detail: format!(
+                "{}\n{}",
+                health.issue.as_deref().unwrap_or("已核验驱动状态。"),
+                health.configuration_detail
+            ),
+            recommended_action: None,
+        },
+    ];
+    if let Some(detail) = health.warning {
         out.push(DiagnosticItem {
             id: "interception.capacity".into(),
             category: "Interception 驱动".into(),
-            label: "设备与容量提示（不阻止启用）".into(),
+            label: "设备与容量提示".into(),
             severity: Severity::Warn,
             status: ItemStatus::Unknown,
             detail,
             recommended_action: None,
         });
     }
-
-    let mut detail = format!("keyboard: {} / mouse: {}", yes_no(kbd), yes_no(mouse),);
-    if foreign_kbd || foreign_mouse {
-        detail.push_str("（检测到同名但非 Interception 的服务键，已跳过，不会清理）");
+    if let Some(detail) = win_driver::interception::last_maintenance() {
+        out.push(DiagnosticItem {
+            id: "interception.maintenance".into(),
+            category: "Interception 驱动".into(),
+            label: "最近一次驱动维护".into(),
+            severity: Severity::Info,
+            status: ItemStatus::Ok,
+            detail,
+            recommended_action: None,
+        });
     }
-
-    out.push(DiagnosticItem {
-        id: "interception.services".to_string(),
-        category: "Interception 驱动".to_string(),
-        label: "keyboard / mouse 服务键".to_string(),
-        severity: if missing_binary && !api_ok {
-            Severity::Error
-        } else {
-            Severity::Info
-        },
-        status: match (kbd || mouse, api_ok) {
-            (true, true) => ItemStatus::Ok,
-            (true, false) => ItemStatus::Orphan,
-            (false, _) => ItemStatus::Missing,
-        },
-        detail,
-        // 通道打不开也可能是首次安装待重启或被占用，只有确证驱动文件缺失才推荐清残留。
-        recommended_action: (missing_binary && !api_ok)
-            .then(|| "repair_interception_residue".into()),
-    });
-
     out
 }
 
@@ -1047,156 +1008,6 @@ async fn run_dd_hid_repair(app: AppHandle) -> Result<RepairOutcome, String> {
 }
 
 // ===== 修复：Interception 残留 =====
-
-#[tauri::command]
-pub async fn repair_interception_residue(app: AppHandle) -> Result<RepairOutcome, String> {
-    #[cfg(windows)]
-    {
-        run_interception_repair(app).await
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        Err("仅 Windows 平台支持驱动修复".to_string())
-    }
-}
-
-#[cfg(windows)]
-async fn run_interception_repair(app: AppHandle) -> Result<RepairOutcome, String> {
-    let backup = ensure_backup_dir(&app)?;
-    // 严格识别：仅当服务键 ImagePath 指向 Interception 自带的 keyboard.sys / mouse.sys
-    // 才允许清理，绝不动同名的第三方服务
-    let kbd_before = registry::is_interception_service("keyboard", "keyboard.sys");
-    let mouse_before = registry::is_interception_service("mouse", "mouse.sys");
-    let kbd_raw = registry::service_key_present("keyboard");
-    let mouse_raw = registry::service_key_present("mouse");
-    let api_before = win_input::interception::is_driver_installed();
-
-    // 仅在驱动 API 不可用、但服务键残留时才动手清理；其它情况保守跳过
-    if api_before {
-        return Ok(RepairOutcome {
-            success: true,
-            pending_reboot: false,
-            summary: "Interception 驱动运行正常，无需修复".to_string(),
-            steps: vec![RepairStep {
-                name: "检测驱动状态".to_string(),
-                status: StepStatus::Skipped,
-                detail: "create_context 成功，驱动正常工作".to_string(),
-            }],
-            backup_dir: None,
-        });
-    }
-    if !kbd_before && !mouse_before {
-        let detail = if kbd_raw || mouse_raw {
-            "存在同名服务键但 ImagePath 不指向 Interception，已跳过以保护第三方驱动".to_string()
-        } else {
-            "keyboard / mouse 服务键均不存在".to_string()
-        };
-        return Ok(RepairOutcome {
-            success: true,
-            pending_reboot: false,
-            summary: "未发现 Interception 服务键残留".to_string(),
-            steps: vec![RepairStep {
-                name: "扫描服务键".to_string(),
-                status: StepStatus::Skipped,
-                detail,
-            }],
-            backup_dir: None,
-        });
-    }
-
-    let kbd_missing = kbd_before && interception_binary_missing("keyboard");
-    let mouse_missing = mouse_before && interception_binary_missing("mouse");
-    if !kbd_missing && !mouse_missing {
-        return Ok(RepairOutcome {
-            success: false,
-            pending_reboot: true,
-            summary: "未确证驱动文件缺失，保留服务注册。首次安装请先重启 Windows；如已重启，请退出其他 Interception 程序排除独占，再诊断。".into(),
-            steps: vec![RepairStep { name: "检查驱动文件".into(), status: StepStatus::Skipped, detail: "通道不可用不能单独证明服务是残留，未执行删除。".into() }],
-            backup_dir: None,
-        });
-    }
-
-    let backup_lit = win_driver::powershell::ps_single_quoted(&backup.display().to_string());
-    // 注意：Windows 自带的 `kbdclass` / `mouclass` 服务名是别的；
-    // Interception 注册的是 `keyboard` / `mouse`（小写、无后缀），与系统服务并存。
-    // 这里只删确认是 Interception 的 key，由 PowerShell 脚本再次校验 ImagePath
-    // 兜底，确保即便诊断与执行之间发生变化也不会误删。
-    let targets: Vec<String> = [("keyboard", kbd_missing), ("mouse", mouse_missing)]
-        .iter()
-        .filter_map(|(n, ok)| if *ok { Some((*n).to_string()) } else { None })
-        .collect();
-    let target_array = win_driver::powershell::ps_string_array(&targets);
-    let script = format!(
-        "$ErrorActionPreference='Continue';\n\
-         $backup={backup_lit};\n\
-         $hardFail=$false;\n\
-         foreach ($svc in {target_array}) {{\n\
-             $regHive='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\' + $svc\n\
-             $regExport='HKLM\\SYSTEM\\CurrentControlSet\\Services\\' + $svc\n\
-             if (-not (Test-Path $regHive)) {{ continue }}\n\
-             # 二次校验 ImagePath，避免删错\n\
-             $img=(Get-ItemProperty -Path $regHive -Name 'ImagePath' -ErrorAction SilentlyContinue).ImagePath\n\
-             if (-not $img) {{ continue }}\n\
-             $expected = $svc + '.sys'\n\
-             if (-not ($img.ToLower().EndsWith('\\' + $expected) -or $img.ToLower().EndsWith($expected))) {{ continue }}\n\
-             try {{ & reg.exe export $regExport (Join-Path $backup ('service_' + $svc + '.reg')) /y | Out-Null }} catch {{ }}\n\
-             try {{ Remove-Item -LiteralPath $regHive -Recurse -Force -ErrorAction Stop }}\n\
-             catch {{ $hardFail=$true }}\n\
-         }}\n\
-         if ($hardFail) {{ exit 2 }}\n\
-         exit 0",
-    );
-
-    let exit = win_driver::powershell::run_script_elevated(&script).await;
-    crate::commands::status::emit_status_changed(&app);
-
-    let kbd_after = registry::is_interception_service("keyboard", "keyboard.sys");
-    let mouse_after = registry::is_interception_service("mouse", "mouse.sys");
-
-    let steps = vec![
-        make_step(
-            "备份服务键",
-            &backup,
-            if backup.exists() {
-                StepStatus::Ok
-            } else {
-                StepStatus::Failed
-            },
-        ),
-        boolean_removal_step(
-            "删除 keyboard 服务键",
-            kbd_missing,
-            kbd_after,
-            "keyboard 服务键",
-        ),
-        boolean_removal_step(
-            "删除 mouse 服务键",
-            mouse_missing,
-            mouse_after,
-            "mouse 服务键",
-        ),
-    ];
-
-    let success =
-        (!kbd_missing || !kbd_after) && (!mouse_missing || !mouse_after) && matches!(exit, Ok(0));
-    let summary = if success {
-        "Interception 残留已清理，请重启电脑后再尝试安装".to_string()
-    } else {
-        match exit {
-            Err(e) => format!("修复中断: {e}"),
-            _ => "修复部分完成，仍存在残留".to_string(),
-        }
-    };
-
-    Ok(RepairOutcome {
-        success,
-        pending_reboot: success, // 删服务键必须重启才能重新加载 Interception
-        summary,
-        steps,
-        backup_dir: Some(backup.display().to_string()),
-    })
-}
 
 // ===== 修复：损坏的 .qzh 配置 =====
 

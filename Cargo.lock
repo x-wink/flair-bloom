@@ -5495,7 +5495,9 @@ dependencies = [
 name = "win-driver"
 version = "1.0.2"
 dependencies = [
+ "resource-integrity",
  "serde",
+ "serde_json",
  "thiserror 2.0.18",
  "tokio",
  "tracing",

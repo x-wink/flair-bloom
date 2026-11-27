@@ -23,7 +23,7 @@ import './SettingsDialog.css';
 
 export type SettingsTab = 'general' | 'hotkeys' | 'sound' | 'profiles';
 type SettingsInputMode = 'sendinput' | 'interception' | 'ddsimple' | 'hidstick';
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed';
+type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
 
 /** 四个播报时机，也是 `${slot}Text` / `${slot}Source` 等字段的前缀。 */
 export type SoundSlot = 'start' | 'end' | 'toggleStart' | 'toggleEnd';
@@ -222,6 +222,8 @@ function SignatureRow({
 function driverStatusLabel(status: DriverStatus): string {
   if (status === 'installed') return '已安装';
   if (status === 'pending_reboot') return '待重启';
+  if (status === 'needs_cleanup') return '安装前需清理';
+  if (status === 'blocked') return '检查未通过';
   return '未安装';
 }
 

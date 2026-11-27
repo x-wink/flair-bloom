@@ -250,7 +250,7 @@ const LAYOUT_LABELS: Record<PanelLayout, string> = {
   vertical: '竖版·规则卡片',
   horizontal: '横版·键鼠按键',
 };
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed';
+type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
 
 interface AppStatus {
   elevated: boolean;
@@ -1700,11 +1700,11 @@ export default function PanelApp() {
       title: '安装驱动',
       description: (
         <>
-          游戏模式需要安装 Interception 内核驱动。点击「安装」后将弹出 UAC
-          授权窗口，授权后控制台窗口会一闪而过即为安装完成。
+          游戏模式需要安装 Interception 内核驱动。授权后会检查并清理已确认的旧驱动残留，
+          复查通过就继续安装。
           <br />
           <br />
-          <strong>安装完成后必须重启电脑，驱动才会生效。</strong>
+          <strong>如果旧驱动需要重启才能清干净，重启后再回来安装。</strong>
           <br />
           <br />
           {WINDOWS_RESTART_HINT}
@@ -1713,8 +1713,9 @@ export default function PanelApp() {
       confirmText: '安装',
     });
     if (!ok) return;
+    let outcome: 'installed' | 'cleanup_pending_reboot';
     try {
-      await invoke('install_driver');
+      outcome = await invoke<typeof outcome>('install_driver');
       await refreshAppStatus();
     } catch (e) {
       toast.error(`安装失败：${e}`);
@@ -1724,10 +1725,9 @@ export default function PanelApp() {
       title: '请重启电脑',
       description: (
         <>
-          驱动安装程序已启动。如系统弹出「可能未正确安装此程序」提示，请点击「已正确安装此程序」。
-          <br />
-          <br />
-          <strong>安装完成后请重启电脑</strong>。当前已切换为轻量模式，重启生效前不能启用游戏模式。
+          {outcome === 'cleanup_pending_reboot'
+            ? '旧驱动已开始清理。请重启 Windows，再点击安装，由气质花重新核验残留。'
+            : '游戏模式驱动已安装。请重启 Windows 后启用游戏模式。'}
           <br />
           <br />
           {WINDOWS_RESTART_HINT}
@@ -1808,6 +1808,10 @@ export default function PanelApp() {
       if (target === 'interception') {
         const status = await invoke<AppStatus>('get_app_status');
         applyAppStatus(status);
+        if (status.interception_installed === 'needs_cleanup' && status.interception_issue) {
+          await handleInstallDriver(status.interception_installed);
+          return;
+        }
         if (
           status.elevated &&
           status.interception_installed !== 'not_installed' &&
@@ -2670,7 +2674,7 @@ export default function PanelApp() {
           将卸载 Interception 内核驱动。卸载后游戏模式将不可用，应用会切回轻量模式。
           <br />
           <br />
-          <strong>卸载完成后必须重启电脑才能彻底生效。</strong>
+          <strong>如果驱动仍在运行或文件被占用，请按提示重启 Windows。</strong>
           <br />
           <br />
           {WINDOWS_RESTART_HINT}
@@ -2682,18 +2686,20 @@ export default function PanelApp() {
     });
     if (!ok) return;
     try {
-      await invoke('uninstall_driver');
+      const outcome = await invoke<'cleaned' | 'cleanup_pending_reboot'>('uninstall_driver');
+      const pending = outcome === 'cleanup_pending_reboot';
       await confirm({
-        title: '卸载完成',
+        title: pending ? '请重启电脑' : '卸载完成',
         description: (
           <>
-            驱动已卸载。如系统弹出「可能未正确安装此程序」提示，请点击「已正确安装此程序」。
-            <br />
-            <br />
-            <strong>请重启电脑使卸载彻底生效。</strong>
-            <br />
-            <br />
-            {WINDOWS_RESTART_HINT}
+            {pending ? '旧驱动仍需重启才能清理完成。' : '游戏模式驱动已卸载。'}
+            {pending && (
+              <>
+                <br />
+                <br />
+                {WINDOWS_RESTART_HINT}
+              </>
+            )}
           </>
         ),
         confirmText: '知道了',

@@ -6,14 +6,12 @@
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(any(windows, test))]
+use win_driver::interception::{Configuration, Restart, State};
 
 pub const STATUS_CHANGED_EVENT: &str = "app-status-changed";
 
-/// 驱动安装的三态。
-///
-/// `Installed` / `NotInstalled` 都很直观。`PendingReboot` 是关键的中间态：
-/// 卸载（或安装）已发起但未完成 PnP 物理清理 / 注册——此时既不能再装一次
-/// （会撞 install error），也不能直接当作"已安装"使用。
+/// 驱动维护状态与运行通道的就绪状态独立。
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -21,6 +19,8 @@ pub enum DriverStatus {
     Installed,
     PendingReboot,
     NotInstalled,
+    NeedsCleanup,
+    Blocked,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -132,19 +132,20 @@ pub(crate) struct InterceptionHealth {
     pub warning: Option<String>,
     #[cfg_attr(not(windows), allow(dead_code))]
     pub detail: String,
+    #[cfg(windows)]
+    pub configuration_detail: String,
 }
 
 pub(crate) fn collect_interception_health() -> InterceptionHealth {
     #[cfg(windows)]
     {
         use win_sysinfo::registry;
-        let services = registry::is_interception_service("keyboard", "keyboard.sys")
-            || registry::is_interception_service("mouse", "mouse.sys");
+        let state = win_driver::interception::scan();
         let slots = win_input::interception::device_hardware_ids();
         let classes = registry::input_class_indices("KeyboardClass").and_then(|keyboard| {
             registry::input_class_indices("PointerClass").map(|mouse| (keyboard, mouse))
         });
-        assess_interception_health(services, slots.as_deref(), classes)
+        assess_interception_health(state, slots.as_deref(), classes)
     }
     #[cfg(not(windows))]
     {
@@ -159,22 +160,53 @@ pub(crate) fn collect_interception_health() -> InterceptionHealth {
 
 #[cfg(any(windows, test))]
 fn assess_interception_health(
-    services: bool,
+    state: State,
     slots: Option<&[(i32, String)]>,
     classes: Result<(Vec<u32>, Vec<u32>), String>,
 ) -> InterceptionHealth {
-    let readiness = win_input::interception_health::assess_readiness(services, slots, classes);
+    let readiness = win_input::interception_health::assess_readiness(
+        matches!(
+            state.configuration,
+            Configuration::Complete | Configuration::Residue
+        ),
+        slots,
+        classes,
+    );
+    let (status, issue) = match (
+        state.configuration,
+        state.restart,
+        state.loaded || readiness.runtime_available,
+    ) {
+        (Configuration::Blocked, _, _) => (
+            DriverStatus::Blocked,
+            readiness
+                .issue
+                .map(|_| "无法安全确认游戏模式驱动状态，请查看诊断修复。".into()),
+        ),
+        (_, Some(Restart::Cleanup), _) | (Configuration::Clean, None, true) => (
+            DriverStatus::PendingReboot,
+            Some("旧驱动仍在运行或等待清理。请重启 Windows 后再安装。".into()),
+        ),
+        (_, Some(Restart::Install), _) => (
+            DriverStatus::PendingReboot,
+            Some("游戏模式驱动已安装，请重启 Windows 后启用。".into()),
+        ),
+        (Configuration::Residue, _, _) => (
+            DriverStatus::NeedsCleanup,
+            readiness
+                .issue
+                .map(|_| "发现游戏模式驱动残留。安装前会先清理并复查。".into()),
+        ),
+        (Configuration::Complete, _, _) => (DriverStatus::Installed, readiness.issue),
+        (Configuration::Clean, _, _) => (DriverStatus::NotInstalled, readiness.issue),
+    };
     InterceptionHealth {
-        status: if readiness.runtime_available {
-            DriverStatus::Installed
-        } else if services {
-            DriverStatus::PendingReboot
-        } else {
-            DriverStatus::NotInstalled
-        },
-        issue: readiness.issue,
+        status,
+        issue,
         warning: readiness.warning,
         detail: readiness.detail,
+        #[cfg(windows)]
+        configuration_detail: state.detail,
     }
 }
 
@@ -284,16 +316,47 @@ mod tests {
             .collect()
     }
 
+    fn installed_configuration() -> State {
+        State {
+            configuration: Configuration::Complete,
+            restart: None,
+            loaded: false,
+            detail: String::new(),
+        }
+    }
+
     #[test]
-    fn registered_driver_without_runtime_requires_restart() {
-        let health = assess_interception_health(true, None, Ok((vec![0], vec![0])));
+    fn complete_driver_without_runtime_remains_installed() {
+        let health =
+            assess_interception_health(installed_configuration(), None, Ok((vec![0], vec![0])));
+        assert_eq!(health.status, DriverStatus::Installed);
+        assert!(health.issue.unwrap().contains("运行通道无法打开"));
+    }
+
+    #[test]
+    fn incomplete_driver_is_eligible_for_pre_install_cleanup() {
+        let mut state = installed_configuration();
+        state.configuration = Configuration::Residue;
+        let health = assess_interception_health(state, None, Ok((vec![], vec![])));
+        assert_eq!(health.status, DriverStatus::NeedsCleanup);
+    }
+
+    #[test]
+    fn scheduled_cleanup_blocks_install_even_when_runtime_is_unavailable() {
+        let mut state = installed_configuration();
+        state.configuration = Configuration::Clean;
+        state.restart = Some(Restart::Cleanup);
+        let health = assess_interception_health(state, None, Ok((vec![], vec![])));
         assert_eq!(health.status, DriverStatus::PendingReboot);
-        assert!(health.issue.unwrap().contains("首次安装"));
     }
 
     #[test]
     fn open_context_without_hardware_ids_is_not_ready() {
-        let health = assess_interception_health(true, Some(&[]), Ok((vec![0], vec![0])));
+        let health = assess_interception_health(
+            installed_configuration(),
+            Some(&[]),
+            Ok((vec![0], vec![0])),
+        );
         assert!(health.issue.unwrap().contains("未读取到可用键盘"));
     }
 
@@ -301,7 +364,11 @@ mod tests {
     fn full_keyboard_or_mouse_capacity_is_a_warning() {
         for (keyboard, mouse) in [(10, 1), (1, 10), (10, 10)] {
             let slots = online_slots(keyboard, mouse);
-            let health = assess_interception_health(true, Some(&slots), Ok((vec![0], vec![0])));
+            let health = assess_interception_health(
+                installed_configuration(),
+                Some(&slots),
+                Ok((vec![0], vec![0])),
+            );
             assert!(health.issue.is_none());
             assert!(health.warning.is_some());
         }
@@ -311,25 +378,30 @@ mod tests {
     fn high_class_index_is_diagnostic_only() {
         let slots = online_slots(1, 1);
         for classes in [(vec![12], vec![0]), (vec![0], vec![10])] {
-            let health = assess_interception_health(true, Some(&slots), Ok(classes));
+            let health =
+                assess_interception_health(installed_configuration(), Some(&slots), Ok(classes));
             assert!(health.issue.is_none());
             assert!(health.warning.is_some());
         }
-        assert!(
-            assess_interception_health(true, Some(&slots), Ok((vec![9], vec![9])))
-                .issue
-                .is_none()
-        );
+        assert!(assess_interception_health(
+            installed_configuration(),
+            Some(&slots),
+            Ok((vec![9], vec![9]))
+        )
+        .issue
+        .is_none());
     }
 
     #[test]
     fn failed_class_enumeration_does_not_override_runtime_devices() {
         let slots = online_slots(1, 1);
-        assert!(
-            assess_interception_health(true, Some(&slots), Err("拒绝访问".into()))
-                .issue
-                .is_none()
-        );
+        assert!(assess_interception_health(
+            installed_configuration(),
+            Some(&slots),
+            Err("拒绝访问".into())
+        )
+        .issue
+        .is_none());
     }
 
     #[test]
