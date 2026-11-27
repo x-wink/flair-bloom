@@ -13,11 +13,7 @@ import './RepairDialog.css';
 type Severity = 'info' | 'warn' | 'error';
 type ItemStatus = 'ok' | 'orphan' | 'missing' | 'corrupted' | 'unknown';
 type StepStatus = 'ok' | 'skipped' | 'failed' | 'pending_reboot';
-type RepairCommand =
-  | 'repair_dd_hid_residue'
-  | 'repair_interception_residue'
-  | 'repair_corrupted_profiles'
-  | 'repair_clean_logs';
+type RepairCommand = 'repair_dd_hid_residue' | 'repair_corrupted_profiles' | 'repair_clean_logs';
 
 interface DiagnosticItem {
   id: string;
@@ -56,7 +52,7 @@ interface DisplayIssue {
   action: RepairCommand | null;
 }
 
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed';
+type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
 
 interface Props extends EnvironmentProps {
   onExporting: (busy: boolean) => void;
@@ -81,14 +77,12 @@ const STEP_LABEL: Record<StepStatus, string> = {
 
 const ACTION_LABEL: Record<RepairCommand, string> = {
   repair_dd_hid_residue: '清理驱动残留',
-  repair_interception_residue: '清理旧驱动残留',
   repair_corrupted_profiles: '修复配置',
   repair_clean_logs: '清理日志',
 };
 
 const ACTION_CONFIRM: Record<RepairCommand, string> = {
   repair_dd_hid_residue: '会清理 DD-HID 残留并自动备份，完成后可能需要重启电脑。',
-  repair_interception_residue: '会清理旧输入驱动残留并自动备份，完成后需要重启电脑。',
   repair_corrupted_profiles: '会把损坏配置移到隔离目录，不会删除原文件。',
   repair_clean_logs: '会清理 7 天前的旧日志，崩溃日志会保留。',
 };
@@ -104,6 +98,8 @@ const INPUT_MODE_LABEL: Record<string, string> = {
 function driverStatusLabel(status: DriverStatus): string {
   if (status === 'installed') return '已安装';
   if (status === 'pending_reboot') return '待重启';
+  if (status === 'needs_cleanup') return '安装前需清理';
+  if (status === 'blocked') return '检查未通过';
   return '未安装';
 }
 
@@ -111,7 +107,7 @@ function DriverFlag({ status }: { status: DriverStatus }) {
   const cls =
     status === 'installed'
       ? 'repair-flag--ok'
-      : status === 'pending_reboot'
+      : status === 'pending_reboot' || status === 'needs_cleanup' || status === 'blocked'
         ? 'repair-flag--warn'
         : 'repair-flag--off';
   return <span className={`repair-status-badge ${cls}`}>{driverStatusLabel(status)}</span>;
@@ -143,7 +139,6 @@ export default function RepairDialog({
   const [relaunching, setRelaunching] = useState(false);
   const [outcomes, setOutcomes] = useState<Record<RepairCommand, RepairOutcome | null>>({
     repair_dd_hid_residue: null,
-    repair_interception_residue: null,
     repair_corrupted_profiles: null,
     repair_clean_logs: null,
   });
@@ -355,7 +350,8 @@ export default function RepairDialog({
               <span className="repair-status-key">游戏模式驱动</span>
               <div className="repair-status-actions">
                 <DriverFlag status={interceptionInstalled} />
-                {interceptionInstalled === 'not_installed' && (
+                {(interceptionInstalled === 'not_installed' ||
+                  interceptionInstalled === 'needs_cleanup') && (
                   <Button size="sm" variant="outline" tone="primary" onClick={onInstallDriver}>
                     安装
                   </Button>
@@ -605,16 +601,13 @@ function toDisplayIssue(item: DiagnosticItem): DisplayIssue {
       action: item.recommended_action,
     };
   }
-  if (
-    item.recommended_action === 'repair_interception_residue' ||
-    item.id.startsWith('interception.')
-  ) {
+  if (item.id.startsWith('interception.')) {
     return {
-      id: 'interception_residue',
-      title: '旧输入驱动残留',
-      detail: '检测到旧输入驱动残留，可能影响输入模式切换。清理后需要重启电脑。',
+      id: item.id,
+      title: item.label,
+      detail: item.detail,
       severity: item.severity,
-      action: item.recommended_action,
+      action: null,
     };
   }
   // 槽位说明里有槽号与原因，后端那段比固定文案准，直接用

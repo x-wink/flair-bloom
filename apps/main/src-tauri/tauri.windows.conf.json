@@ -1,18 +1,18 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "resources": [
-      "icons/icon.ico",
-      "resources/install-interception.exe",
-      "resources/interception.dll",
-      "resources/input-diagnostics.exe",
-      "resources/diagnose-environment.ps1",
-      "resources/dd63330.dll",
-      "resources/ddhid-driver/ddc.exe",
-      "resources/ddhid-driver/ddhid63340.sys",
-      "resources/ddhid-driver/ddhid63340.cat",
-      "resources/ddhid-driver/ddhid63340.inf"
-    ],
+    "resources": {
+      "icons/icon.ico": "icons/icon.ico",
+      "resources/install-interception.exe": "resources/install-interception.exe",
+      "resources/interception.dll": "interception.dll",
+      "resources/input-diagnostics.exe": "resources/input-diagnostics.exe",
+      "resources/diagnose-environment.ps1": "resources/diagnose-environment.ps1",
+      "resources/dd63330.dll": "resources/dd63330.dll",
+      "resources/ddhid-driver/ddc.exe": "resources/ddhid-driver/ddc.exe",
+      "resources/ddhid-driver/ddhid63340.sys": "resources/ddhid-driver/ddhid63340.sys",
+      "resources/ddhid-driver/ddhid63340.cat": "resources/ddhid-driver/ddhid63340.cat",
+      "resources/ddhid-driver/ddhid63340.inf": "resources/ddhid-driver/ddhid63340.inf"
+    },
     "windows": {
       "wix": {
         "template": "./installer.wxs"

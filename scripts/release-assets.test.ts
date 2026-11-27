@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { checkReleaseAssets, type UpdateManifest } from './release-assets.ts';
+
+test('Windows 安装器将导入的 DLL 放在主程序同级并保留驱动安装器资源路径', () => {
+  const config = JSON.parse(
+    readFileSync(new URL('../apps/main/src-tauri/tauri.windows.conf.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(config.bundle.resources['resources/interception.dll'], 'interception.dll');
+  assert.equal(
+    config.bundle.resources['resources/install-interception.exe'],
+    'resources/install-interception.exe',
+  );
+});
 
 function fixture() {
   const msi = 'FlairBloom_0.8.0_x64.msi';

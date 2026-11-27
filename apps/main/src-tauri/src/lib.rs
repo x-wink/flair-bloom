@@ -50,7 +50,6 @@ use commands::{
     },
     repair::{
         diagnose_environment, repair_clean_logs, repair_corrupted_profiles, repair_dd_hid_residue,
-        repair_interception_residue,
     },
     sound::{delete_sound_file, import_sound_file, read_sound_file},
     status::get_app_status,
@@ -241,7 +240,6 @@ pub fn run() {
             get_display_environment,
             diagnose_environment,
             repair_dd_hid_residue,
-            repair_interception_residue,
             repair_corrupted_profiles,
             repair_clean_logs,
             export_diagnostic_bundle,

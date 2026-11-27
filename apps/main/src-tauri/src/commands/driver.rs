@@ -37,39 +37,59 @@ pub fn is_driver_installed() -> bool {
 }
 
 #[tauri::command]
-pub async fn install_driver(app: AppHandle) -> Result<(), String> {
+pub async fn install_driver(app: AppHandle) -> Result<win_driver::interception::Outcome, String> {
     #[cfg(windows)]
     {
+        use crate::commands::status::DriverStatus;
+        use win_driver::interception::{Operation, Outcome};
+
         let health = crate::commands::status::collect_interception_health();
-        if health.status != crate::commands::status::DriverStatus::NotInstalled {
-            return Err(health
-                .issue
-                .unwrap_or_else(|| "游戏模式驱动已安装，无需重复安装。".into()));
+        match health.status {
+            DriverStatus::NotInstalled => {}
+            DriverStatus::NeedsCleanup => {
+                crate::commands::engine::leave_driver_backend(
+                    &app,
+                    &app.state::<crate::commands::engine::EngineState>().0,
+                )?;
+            }
+            DriverStatus::Blocked => {
+                return Err("驱动证据存在冲突或无法读取，请查看诊断修复。".into())
+            }
+            _ => {
+                return Err(health
+                    .issue
+                    .unwrap_or_else(|| "游戏模式驱动已安装。".into()))
+            }
         }
         let res_dir = resource_dir(&app)?;
-        let health = crate::commands::resource_integrity::check_resources(&res_dir);
-        if !health.issues.is_empty() {
-            let details = health
+        let resources = crate::commands::resource_integrity::check_resources(&res_dir);
+        if !resources.issues.is_empty() {
+            let details = resources
                 .issues
                 .iter()
                 .map(crate::commands::resource_integrity::issue_label)
                 .collect::<Vec<_>>()
                 .join("；");
-            return Err(format!(
-                "驱动资源文件校验失败，拒绝安装以防提权执行被篡改文件：{details}"
-            ));
+            return Err(format!("驱动资源文件校验失败：{details}"));
         }
-        let result = win_driver::interception::install(&res_dir).await;
-        if let Err(ref e) = result {
-            tracing::error!("Interception 驱动安装失败：{e}");
+        let result = win_driver::interception::maintain(
+            Operation::Install,
+            &uuid::Uuid::new_v4().simple().to_string(),
+        )
+        .await;
+        if let Err(ref error) = result {
+            tracing::error!(%error, "Interception 安装流程失败");
         }
-        let result = result.and_then(|()| {
-            crate::commands::engine::switch_input_backend(
-                &app,
-                &app.state::<crate::commands::engine::EngineState>().0,
-                win_input::InputMode::SendInput,
-            )
-            .map_err(|error| format!("驱动已安装，但输入模式切换未完成：{error}"))
+        let result = result.and_then(|outcome| {
+            if outcome == Outcome::Installed {
+                crate::commands::engine::switch_input_backend(
+                    &app,
+                    &app.state::<crate::commands::engine::EngineState>().0,
+                    win_input::InputMode::SendInput,
+                )
+                .map_err(|error| format!("驱动已安装，但输入模式切换未完成：{error}"))?;
+            }
+            Ok(outcome)
         });
         crate::commands::status::emit_status_changed(&app);
         result
@@ -77,24 +97,25 @@ pub async fn install_driver(app: AppHandle) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = app;
-        Err("仅 Windows 平台支持安装驱动".to_string())
+        Err("仅 Windows 平台支持安装驱动".into())
     }
 }
 
 #[tauri::command]
-pub async fn uninstall_driver(app: AppHandle) -> Result<(), String> {
+pub async fn uninstall_driver(app: AppHandle) -> Result<win_driver::interception::Outcome, String> {
     #[cfg(windows)]
     {
-        // 切回 SendInput 前先停连发、经旧后端阻塞释放已按下的目标键，且切换窗口内不启动新规则，
-        // 避免目标键 down/up 跨新旧后端错配卡住（统一走 switch_input_backend）。
         crate::commands::engine::leave_driver_backend(
             &app,
             &app.state::<crate::commands::engine::EngineState>().0,
         )?;
-        let res_dir = resource_dir(&app)?;
-        let result = win_driver::interception::uninstall(&res_dir).await;
-        if let Err(ref e) = result {
-            tracing::error!("Interception 驱动卸载失败：{e}");
+        let result = win_driver::interception::maintain(
+            win_driver::interception::Operation::Uninstall,
+            &uuid::Uuid::new_v4().simple().to_string(),
+        )
+        .await;
+        if let Err(ref error) = result {
+            tracing::error!(%error, "Interception 卸载失败");
         }
         crate::commands::status::emit_status_changed(&app);
         result
@@ -102,7 +123,7 @@ pub async fn uninstall_driver(app: AppHandle) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = app;
-        Err("仅 Windows 平台支持卸载驱动".to_string())
+        Err("仅 Windows 平台支持卸载驱动".into())
     }
 }
 

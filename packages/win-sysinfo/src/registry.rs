@@ -182,65 +182,6 @@ pub fn service_key_present(name: &str) -> bool {
     true
 }
 
-/// 读取服务键 `ImagePath`（REG_SZ / REG_EXPAND_SZ），返回小写形式。
-#[cfg(windows)]
-pub fn read_service_image_path(name: &str) -> Option<String> {
-    use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
-    };
-    let path = format!("SYSTEM\\CurrentControlSet\\Services\\{name}");
-    let wpath = wide(&path);
-    let mut hkey: HKEY = std::ptr::null_mut();
-    // SAFETY: wpath NUL 结尾；hkey 是栈上出参指针
-    let r = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wpath.as_ptr(), 0, KEY_READ, &mut hkey) };
-    if r != 0 {
-        return None;
-    }
-    let value_name = wide("ImagePath");
-    let mut buf: [u16; 1024] = [0; 1024];
-    let mut size: u32 = (buf.len() * 2) as u32;
-    let mut ty: u32 = 0;
-    // SAFETY: hkey 已 open，buf/size/ty 都是栈上出参
-    let q = unsafe {
-        RegQueryValueExW(
-            hkey,
-            value_name.as_ptr(),
-            std::ptr::null_mut(),
-            &mut ty,
-            buf.as_mut_ptr() as *mut u8,
-            &mut size,
-        )
-    };
-    // SAFETY: hkey 上面 open 成功
-    unsafe { RegCloseKey(hkey) };
-    if q != 0 {
-        return None;
-    }
-    let chars = (size as usize).saturating_div(2);
-    let trimmed: Vec<u16> = buf
-        .iter()
-        .take(chars)
-        .copied()
-        .take_while(|&c| c != 0)
-        .collect();
-    Some(String::from_utf16_lossy(&trimmed).to_lowercase())
-}
-
-/// 服务键名 + 期望的驱动文件名后缀同时满足，才视为 Interception 服务。
-#[cfg(windows)]
-pub fn is_interception_service(name: &str, expected_sys: &str) -> bool {
-    if !service_key_present(name) {
-        return false;
-    }
-    match read_service_image_path(name) {
-        Some(p) => {
-            let needle = format!("\\{expected_sys}");
-            p.ends_with(&needle) || p.ends_with(expected_sys)
-        }
-        None => false,
-    }
-}
-
 /// 读取当前内核键鼠类设备编号。编号可因拔插持续增长，不能用当前在线设备数量代替最高编号。
 #[cfg(windows)]
 pub fn input_class_indices(class: &str) -> Result<Vec<u32>, String> {

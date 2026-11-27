@@ -21,9 +21,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// 复制目标有两处：
 /// 1. `target/<profile>/interception.dll`：与 dev/release 的 EXE 同级，覆盖 `cargo run`、
 ///    `pnpm dev`、直接运行 release exe 等所有本地启动方式。
-/// 2. `apps/main/src-tauri/resources/interception.dll`：让 `bundle.resources` 能把 DLL 打入
-///    NSIS/MSI 安装包；NSIS hook 在 PostInstall 时再把它从 `$INSTDIR\resources\` 移动到
-///    EXE 同级，保证安装后的运行环境也能解析。
+/// 2. `apps/main/src-tauri/resources/interception.dll`：由 `bundle.resources` 将 DLL 安装到
+///    NSIS/MSI 的 EXE 同级，确保普通启动和提权启动都能加载它。
 #[cfg(windows)]
 fn copy_interception_dll() -> Result<(), Box<dyn std::error::Error>> {
     use std::env;
