@@ -26,13 +26,14 @@ export function disbandRuleGroup(
 export function createRuleGroup(
   rules: CardRule[],
   moveRuleId?: string,
+  intervalMs?: number,
 ): { name: string; rules: CardRule[] } {
   const names = new Set(ruleGroupNames(rules));
   let index = 1;
   while (names.has(`规则组 ${index}`)) index++;
   const name = `规则组 ${index}`;
   const defaults: CardRule[] = [0x31, 0x32].map((code) => ({
-    ...newRule('toggle', { kind: 'keyboard', code }),
+    ...newRule('toggle', { kind: 'keyboard', code }, intervalMs),
     enabled: false,
     group: name,
   }));

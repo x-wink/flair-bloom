@@ -2,10 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isSimpleRule, outputKeys, ruleHotkeyDimming, validateSteps } from '../apps/main/src/windows/panel/outputSequence.ts';
 import { buildWires } from '../apps/main/src/windows/panel/hkbWires.ts';
+import { newRule, retimeMatchingIntervals } from '../apps/main/src/windows/panel/ruleDefaults.ts';
 
 const q = { kind: 'keyboard' as const, code: 81 };
 const e = { kind: 'keyboard' as const, code: 69 };
 const r = { kind: 'keyboard' as const, code: 82 };
+
+test('改变默认间隔时按旧值调整一步规则，保留其他间隔和多步序列', () => {
+  const matching = { ...newRule('toggle', q, 20), stop_key: e };
+  const custom = newRule('hold', e, 50);
+  const sequence = {
+    ...newRule('hold', r, 20),
+    steps: [{ key: r, interval_ms: 20 }, { key: q, interval_ms: 85 }],
+  };
+  assert.deepEqual(retimeMatchingIntervals([matching, custom, sequence], 20, 25), [
+    { ...matching, steps: [{ key: q, interval_ms: 25 }] },
+    custom,
+    sequence,
+  ]);
+});
 
 test('触发键与目标相同时只淡化触发项，独立停止键维持原色', () => {
   const rule = { mode: 'toggle' as const, trigger_key: q, stop_key: e, steps: [{ key: q, interval_ms: 50 }] };

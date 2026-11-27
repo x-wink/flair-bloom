@@ -9,6 +9,7 @@ import type { OutputStep } from '../outputSequence';
 import { beginRecording, prepareRecordingSteps, type RecordingSnapshot } from '../recordingSession';
 
 interface Props {
+  defaultInterval: number;
   onRecorded: (steps: OutputStep[]) => void;
   canAddStep: boolean;
   onAddStep: () => void;
@@ -16,7 +17,12 @@ interface Props {
 
 const STOP_KEY = keyboardKey(0x7b);
 
-export default function SequenceRecorder({ onRecorded, canAddStep, onAddStep }: Props) {
+export default function SequenceRecorder({
+  defaultInterval,
+  onRecorded,
+  canAddStep,
+  onAddStep,
+}: Props) {
   const confirm = useConfirm();
   const [snapshot, setSnapshot] = useState<RecordingSnapshot>();
   const [message, setMessage] = useState<string>();
@@ -145,7 +151,7 @@ export default function SequenceRecorder({ onRecorded, canAddStep, onAddStep }: 
     }
   };
 
-  const steps = prepareRecordingSteps(snapshot?.steps ?? []);
+  const steps = prepareRecordingSteps(snapshot?.steps ?? [], defaultInterval);
 
   return (
     <section className="sequence-recording" aria-label="录制宏">

@@ -34,9 +34,12 @@ export async function beginRecording(host: RecordingHost): Promise<RecordingSnap
   return snapshot;
 }
 
-export function prepareRecordingSteps(steps: OutputStep[]): OutputStep[] {
+export function prepareRecordingSteps(
+  steps: OutputStep[],
+  defaultInterval = DEFAULT_INTERVAL_MS,
+): OutputStep[] {
   return steps.map((step, index) => ({
     ...step,
-    interval_ms: index === steps.length - 1 ? DEFAULT_INTERVAL_MS : step.interval_ms,
+    interval_ms: index === steps.length - 1 ? defaultInterval : step.interval_ms,
   }));
 }

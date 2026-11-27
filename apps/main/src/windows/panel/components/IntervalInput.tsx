@@ -6,12 +6,19 @@ interface Props {
   min: number;
   max: number;
   onChange: (v: number) => void;
-  /** 步进按钮单次调节幅度（ms），默认 10 */
   step?: number;
+  commitOnBlur?: boolean;
 }
 
 /** 连发间隔输入：数值输入框 + 左右快速步进按钮，统一供竖版规则卡片与横版底栏使用。 */
-export default function IntervalInput({ value, min, max, onChange, step = 10 }: Props) {
+export default function IntervalInput({
+  value,
+  min,
+  max,
+  onChange,
+  step = 5,
+  commitOnBlur = false,
+}: Props) {
   const [draft, setDraft] = useState(String(value));
   const clamp = (v: number) => Math.max(min, Math.min(max, Math.round(v)));
 
@@ -45,11 +52,12 @@ export default function IntervalInput({ value, min, max, onChange, step = 10 }: 
         type="number"
         min={min}
         max={max}
+        step={step}
         value={draft}
         onChange={(e) => {
           const nextDraft = e.target.value;
           setDraft(nextDraft);
-          if (nextDraft.trim() === '') return;
+          if (commitOnBlur || nextDraft.trim() === '') return;
           const parsed = Number(nextDraft);
           if (!Number.isFinite(parsed) || parsed < min || parsed > max) return;
           onChange(clamp(parsed));

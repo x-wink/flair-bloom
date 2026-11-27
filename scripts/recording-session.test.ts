@@ -4,7 +4,6 @@ import {
   beginRecording,
   prepareRecordingSteps,
 } from '../apps/main/src/windows/panel/recordingSession.ts';
-import { DEFAULT_INTERVAL_MS } from '../apps/main/src/windows/panel/ruleDefaults.ts';
 
 function fixture(enabled = false) {
   const calls: string[] = [];
@@ -127,14 +126,14 @@ test('预览和采用保留录制顺序与中间间隔，末步使用统一连�
     { key: { kind: 'keyboard' as const, code: 69 }, interval_ms: 1000 },
   ];
   const original = structuredClone(steps);
-  const result = prepareRecordingSteps(steps);
+  const result = prepareRecordingSteps(steps, 35);
   assert.deepEqual(result, [
     original[0],
     original[1],
-    { ...original[2], interval_ms: DEFAULT_INTERVAL_MS },
+    { ...original[2], interval_ms: 35 },
   ]);
   assert.deepEqual(steps, original);
   assert.notEqual(result[0], steps[0]);
-  assert.equal(prepareRecordingSteps([steps[0]])[0].interval_ms, DEFAULT_INTERVAL_MS);
+  assert.equal(prepareRecordingSteps([steps[0]])[0].interval_ms, 20);
   assert.deepEqual(prepareRecordingSteps([]), []);
 });

@@ -29,7 +29,7 @@ pub const MIN_INTERVAL_MS: u32 = 1;
 /// 多规则齐发即收不住，根因是总速率而非单规则）。UI 默认/下限、加载钳位
 /// （[`Profile::clamp_intervals`]）都以此为准。
 pub const MIN_EFFECTIVE_INTERVAL_MS: u32 = 10;
-pub const DEFAULT_INTERVAL_MS: u32 = 10;
+pub const DEFAULT_INTERVAL_MS: u32 = 20;
 pub const MAX_INTERVAL_MS: u32 = 10000;
 
 /// 一份完整的连发配置文件。落盘时序列化为 JSON，再由 [`crate::header::FileHeader`] 与

@@ -1,7 +1,7 @@
 use super::*;
 
 fn source_profile_for_fork() -> Profile {
-    let mut rules = factory_default_rules();
+    let mut rules = factory_default_rules(DEFAULT_INTERVAL_MS);
     rules[0].enabled = true;
     rules[0].group = Some("规则组 1".into());
     rules[0].steps.push(qzh_profile::OutputStep {
@@ -23,6 +23,15 @@ fn source_profile_for_fork() -> Profile {
             default_hotkeys_version: 1,
         },
     }
+}
+
+#[test]
+fn default_profile_rules_use_shared_interval() {
+    let intervals: Vec<_> = factory_default_rules(35)
+        .into_iter()
+        .flat_map(|rule| rule.steps.into_iter().map(|step| step.interval_ms))
+        .collect();
+    assert_eq!(intervals, vec![35, 35]);
 }
 
 #[test]
