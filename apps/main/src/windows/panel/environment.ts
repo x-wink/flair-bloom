@@ -31,14 +31,31 @@ export interface DisplayEnvironment {
   errors: string[];
 }
 
-export interface RuntimeStatus {
+export type DriverStatus =
+  | 'installed'
+  | 'pending_reboot'
+  | 'not_installed'
+  | 'needs_cleanup'
+  | 'blocked';
+
+export interface AppStatus {
+  platform: string;
+  os_family: string;
   os_version: string;
   webview_version: string;
+  arch: string;
+  locale: string;
+  install_path: string;
+  log_dir: string;
+  app_data_dir: string;
   elevated: boolean;
+  autostart_enabled: boolean;
+  run_as_admin: boolean;
   input_mode: string;
   configured_input_mode: string;
-  interception_installed: string;
-  dd_hid_installed: string;
+  interception_installed: DriverStatus;
+  interception_issue: string | null;
+  dd_hid_installed: DriverStatus;
   hid_stick_present: boolean;
   scheduler_hp_degraded: boolean;
   resources_ok: boolean;
@@ -47,7 +64,7 @@ export interface RuntimeStatus {
 
 export interface LiveEnvironment {
   captured_at: string;
-  status: RuntimeStatus | null;
+  status: AppStatus | null;
   display: DisplayEnvironment | null;
   frontend: {
     viewport_css: Size;
@@ -59,7 +76,7 @@ export interface LiveEnvironment {
 
 export async function collectLiveEnvironment(): Promise<LiveEnvironment> {
   const [status, display] = await Promise.allSettled([
-    invoke<RuntimeStatus>('get_app_status'),
+    invoke<AppStatus>('get_app_status'),
     invoke<DisplayEnvironment>('get_display_environment'),
   ]);
   return {

@@ -14,6 +14,7 @@ import { VolumeIcon } from '../components/icons';
 import Tabs from '../components/Tabs';
 import { useToast } from '../components/Toast';
 import type { ConflictSeverity } from '../conflicts';
+import type { DriverStatus } from '../environment';
 import { clampSignature } from '../license';
 import { INPUT_MODE_HINTS, INPUT_MODE_ORDER } from '../inputModes';
 import DialogShell from './DialogShell';
@@ -23,7 +24,6 @@ import './SettingsDialog.css';
 
 export type SettingsTab = 'general' | 'hotkeys' | 'sound' | 'profiles';
 type SettingsInputMode = 'sendinput' | 'interception' | 'ddsimple' | 'hidstick';
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
 
 /** 四个播报时机，也是 `${slot}Text` / `${slot}Source` 等字段的前缀。 */
 export type SoundSlot = 'start' | 'end' | 'toggleStart' | 'toggleEnd';

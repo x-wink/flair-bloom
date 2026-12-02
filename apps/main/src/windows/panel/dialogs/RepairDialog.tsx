@@ -7,7 +7,12 @@ import { observeDiagnosticInput, type DiagnosticNotice } from '../diagnosticInpu
 import { useConfirm } from '../components/ConfirmDialog';
 import DialogShell from './DialogShell';
 import SystemEnvironment, { type EnvironmentProps } from './SystemEnvironment';
-import { collectLiveEnvironment, type LiveEnvironment } from '../environment';
+import {
+  collectLiveEnvironment,
+  type AppStatus,
+  type DriverStatus,
+  type LiveEnvironment,
+} from '../environment';
 import './RepairDialog.css';
 
 type Severity = 'info' | 'warn' | 'error';
@@ -52,10 +57,9 @@ interface DisplayIssue {
   action: RepairCommand | null;
 }
 
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
-
 interface Props extends EnvironmentProps {
   onExporting: (busy: boolean) => void;
+  onStatus: (status: AppStatus) => void;
   elevated: boolean;
   autostartEnabled: boolean;
   inputMode: string;
@@ -118,6 +122,7 @@ export default function RepairDialog({
   appearance,
   onOpenDir,
   onExporting,
+  onStatus,
   elevated,
   autostartEnabled,
   inputMode,
@@ -158,6 +163,7 @@ export default function RepairDialog({
         invoke<RepairReport>('diagnose_environment'),
         collectLiveEnvironment(),
       ]);
+      if (live.status) onStatus(live.status);
       setEnvironment(live);
       setReport(r);
     } catch (e) {
@@ -165,7 +171,7 @@ export default function RepairDialog({
     } finally {
       setScanning(false);
     }
-  }, []);
+  }, [onStatus]);
 
   useEffect(() => {
     void scan();
@@ -352,12 +358,24 @@ export default function RepairDialog({
                 <DriverFlag status={interceptionInstalled} />
                 {(interceptionInstalled === 'not_installed' ||
                   interceptionInstalled === 'needs_cleanup') && (
-                  <Button size="sm" variant="outline" tone="primary" onClick={onInstallDriver}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    tone="primary"
+                    disabled={scanning}
+                    onClick={onInstallDriver}
+                  >
                     安装
                   </Button>
                 )}
                 {interceptionInstalled === 'installed' && (
-                  <Button size="sm" variant="outline" tone="danger" onClick={onUninstallDriver}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    tone="danger"
+                    disabled={scanning}
+                    onClick={onUninstallDriver}
+                  >
                     卸载
                   </Button>
                 )}

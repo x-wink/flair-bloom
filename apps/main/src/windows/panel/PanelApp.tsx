@@ -75,6 +75,7 @@ import {
   shouldClearRuleGroupByDefault,
 } from './ruleGroups';
 import { DEFAULT_INTERVAL_MS, newRule, retimeMatchingIntervals } from './ruleDefaults';
+import type { AppStatus, DriverStatus } from './environment';
 import { createToggleFeedbackHandler, type ToggleFeedback } from './toggleFeedback';
 import { useWindowScale } from './useWindowScale';
 import { PANEL_LAYOUT_KEY as LAYOUT_KEY, type PanelLayout } from './windowScale';
@@ -250,32 +251,6 @@ const LAYOUT_LABELS: Record<PanelLayout, string> = {
   vertical: '竖版·规则卡片',
   horizontal: '横版·键鼠按键',
 };
-type DriverStatus = 'installed' | 'pending_reboot' | 'not_installed' | 'needs_cleanup' | 'blocked';
-
-interface AppStatus {
-  elevated: boolean;
-  interception_installed: DriverStatus;
-  interception_issue: string | null;
-  dd_hid_installed: DriverStatus;
-  hid_stick_present: boolean;
-  input_mode: string;
-  configured_input_mode: string;
-  scheduler_hp_degraded: boolean;
-  platform: string;
-  os_family: string;
-  os_version: string;
-  webview_version: string;
-  arch: string;
-  locale: string;
-  install_path: string;
-  log_dir: string;
-  app_data_dir: string;
-  autostart_enabled: boolean;
-  run_as_admin: boolean;
-  resources_ok: boolean;
-  missing_resources: string[];
-}
-
 const APP_STATUS_EVENT = 'app-status-changed';
 const UPDATE_PROGRESS_EVENT = 'update-download-progress';
 const UPDATE_FAILED_EVENT = 'update-download-failed';
@@ -3578,6 +3553,7 @@ export default function PanelApp() {
       >
         <RepairDialog
           onExporting={setExportingDiagnosis}
+          onStatus={applyAppStatus}
           info={{ ...sysInfo, appVersion }}
           appearance={{ layout, scale: windowScale, maximized }}
           onOpenDir={(kind) => {
