@@ -32,13 +32,24 @@ export default function WireOverlay({ hoverKey, wires, container, caps }: Props)
   const drawn = placeWires(wires, hoverKey, rectOf);
   if (drawn.length === 0) return null;
 
+  const capRects = Array.from(container.querySelectorAll<HTMLElement>('.hkb-cap'), (cap) =>
+    relRect(cap, origin),
+  );
+
   return (
     <svg className="hkb-wires" aria-hidden="true">
       <defs>
+        {/* 键帽可能透明，用遮罩裁掉轮廓内的线和光晕；起止焊盘仍画在遮罩外。 */}
+        <g id="hkb-wire-cap-bodies" fill="#000">
+          {capRects.map(({ left, top, width, height }, i) => (
+            <rect key={i} x={left} y={top} width={width} height={height} />
+          ))}
+        </g>
         {/* mask id 按下标生成：规则 id 来自导入的 .qzh，可能带空格括号或重名，拼进 url(#…) 会失效 */}
         {drawn.map((l, i) => (
           <mask key={l.id} id={`hkb-wire-mask-${i}`} maskUnits="userSpaceOnUse">
             <path className="hkb-wire-reveal" d={l.d} pathLength={1} />
+            <use href="#hkb-wire-cap-bodies" />
           </mask>
         ))}
       </defs>
