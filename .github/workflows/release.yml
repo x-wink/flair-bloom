@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重新构建的已有版本 tag（vX.Y.Z）'
+        type: string
+        required: true
 
 jobs:
   release:
@@ -13,7 +18,34 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      - name: Resolve release target
+        id: release_target
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            tag="$INPUT_TAG"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::发布 tag 必须符合 vX.Y.Z 格式'
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            ref="refs/tags/$tag"
+            if ! git ls-remote --refs --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" |
+              cut -f2 | grep -Fx "$ref" >/dev/null; then
+              echo "::error::无法确认发布 tag $tag 存在于当前仓库"
+              exit 1
+            fi
+            printf 'checkout_ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release_target.outputs.checkout_ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -51,7 +83,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CURRENT_TAG: ${{ github.ref_name }}
+          CURRENT_TAG: ${{ steps.release_target.outputs.tag }}
         run: |
           prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 30 \
             --json tagName --jq "[.[] | select(.tagName != \"$CURRENT_TAG\")][0].tagName // \"\"")
@@ -61,7 +93,10 @@ jobs:
       - name: Extract changelog
         id: changelog
         shell: bash
-        run: pnpm exec tsx scripts/extract-changelog.ts "${{ github.ref_name }}" "${{ steps.prev_release.outputs.tag }}"
+        env:
+          CURRENT_TAG: ${{ steps.release_target.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.prev_release.outputs.tag }}
+        run: pnpm exec tsx scripts/extract-changelog.ts "$CURRENT_TAG" "$PREVIOUS_TAG"
 
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
@@ -74,8 +109,8 @@ jobs:
         with:
           projectPath: apps/main
           assetNamePattern: 'FlairBloom_[version]_[arch][setup][ext]'
-          tagName: ${{ github.ref_name }}
-          releaseName: 气质花按键助手 FlairBloom ${{ github.ref_name }}
+          tagName: ${{ steps.release_target.outputs.tag }}
+          releaseName: 气质花按键助手 FlairBloom ${{ steps.release_target.outputs.tag }}
           releaseBody: ${{ steps.changelog.outputs.body }}
           releaseDraft: true
           prerelease: false
@@ -84,4 +119,6 @@ jobs:
       - name: Check release assets and updater metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm check:release "${{ github.ref_name }}"
+          CURRENT_TAG: ${{ steps.release_target.outputs.tag }}
+        shell: bash
+        run: pnpm check:release "$CURRENT_TAG"

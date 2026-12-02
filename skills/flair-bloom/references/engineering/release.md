@@ -35,6 +35,8 @@ MSI 使用 `installer.wxs` 模板，源自 Tauri CLI 2.11.2 的上游模板，�
 5. 获得本次发版的明确授权后，先 `git push origin main`，等待该提交的 CI 和 Coverage 门禁通过；再 `git tag vX.X.X`、`git push origin vX.X.X`。不能把 main 与 tag 一起推送，以免发布先于门禁完成。
 6. tag 推送后 CI（`release.yml`：checkout → pnpm / Node 22 / Rust stable → `pnpm install` → `pnpm check:resources` → 解析上一稳定版本 tag → 提取 changelog → `tauri-action` 构建并创建 Draft Release）；核对安装包、签名、更新清单与公告后，在本次发版授权范围内发布。当前只构建 Windows x64。
 
+经本次发版授权后，可在 GitHub Actions 的 Release 工作流中手动重建已有版本。选择含此工作流的分支并填写 `vX.Y.Z`，工作流先确认当前仓库存在该 tag，再从完整的 `refs/tags/<版本>` 检出源代码。发布记录、公告和产物核验共用这个版本号。
+
 ## 护栏
 
 - **高风险版本禁止裸 bump `CURRENT_SCHEMA_VERSION`**：新增字段一律 `#[serde(default)]`，仅重命名 / 移动 / 删除 / 类型变更才递增。原因：若带 schema bump 的版本出问题需「向前滚修复」，用户配置已被写成新 schema，回到旧逻辑会 `TooNew` 拒载、砸用户配置。
