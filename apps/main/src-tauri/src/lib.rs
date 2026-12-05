@@ -71,6 +71,8 @@ pub(crate) const FLOAT_LABEL: &str = "float";
 
 pub(crate) fn show_panel<R: Runtime>(app: &AppHandle<R>) {
     if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
+        #[cfg(windows)]
+        let _ = panel.as_ref().show();
         let _ = panel.show();
         let _ = panel.unminimize();
         let _ = panel.set_focus();
@@ -82,6 +84,9 @@ pub(crate) fn enter_panel_mode<R: Runtime>(app: &AppHandle<R>) {
     show_panel(app);
     if let Some(float) = app.get_webview_window(FLOAT_LABEL) {
         let _ = float.hide();
+        // 隐藏顶层窗口不会设置 WebView2 控制器的可见性。
+        #[cfg(windows)]
+        let _ = float.as_ref().hide();
         // 通知浮窗停止轮询，避免隐藏后仍空转
         let _ = float.emit("float-active", false);
     }
@@ -91,12 +96,16 @@ pub(crate) fn enter_panel_mode<R: Runtime>(app: &AppHandle<R>) {
 pub(crate) fn enter_float_mode<R: Runtime>(app: &AppHandle<R>) {
     // 先确保浮窗能显示再隐藏面板；浮窗缺失时保留面板，避免应用整体不可见。
     if let Some(float) = app.get_webview_window(FLOAT_LABEL) {
+        #[cfg(windows)]
+        let _ = float.as_ref().show();
         let _ = float.show();
         let _ = float.set_focus();
         // 通知浮窗开始轮询激活规则
         let _ = float.emit("float-active", true);
         if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
             let _ = panel.hide();
+            #[cfg(windows)]
+            let _ = panel.as_ref().hide();
         }
     } else if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
         let _ = panel.show();
@@ -252,6 +261,8 @@ pub fn run() {
             insights::observe_panel_layout,
         ])
         .setup(move |app| {
+            #[cfg(windows)]
+            bootstrap::webview_shortcuts::setup(app.handle());
             bootstrap::webview_scale::setup(app.handle());
             app.manage(LicenseState::load(app.handle()));
             app.manage(WindowBindingState::start(app.handle()));

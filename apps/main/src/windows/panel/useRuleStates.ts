@@ -51,7 +51,10 @@ export function useRuleStates(enabled: boolean, intervalMs: number): RuleStateSe
       setProgress((prev) => (Object.keys(prev).length ? {} : prev));
     }
     let cancelled = false;
+    let inFlight = false;
     const poll = () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
       invoke<RuleStates>('get_rule_states')
         .then(({ running, paused: pausedIds, progress: positions, error: failure }) => {
           if (cancelled) return;
@@ -63,13 +66,18 @@ export function useRuleStates(enabled: boolean, intervalMs: number): RuleStateSe
           setProgress((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
           setError(failure ?? undefined);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
     };
     poll();
     const timer = enabled ? setInterval(poll, intervalMs) : undefined;
+    document.addEventListener('visibilitychange', poll);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
     };
   }, [enabled, intervalMs]);
 

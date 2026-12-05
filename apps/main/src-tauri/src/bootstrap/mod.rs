@@ -6,3 +6,5 @@ pub mod profile;
 pub mod startup;
 pub mod update;
 pub mod webview_scale;
+#[cfg(windows)]
+pub mod webview_shortcuts;
