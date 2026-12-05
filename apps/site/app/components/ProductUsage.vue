@@ -1,7 +1,7 @@
 <script setup lang="ts">
 interface Stats {
   product: 'flair-bloom';
-  totals: { launches: number; deviceDays: number; devices: number; durationMs: number };
+  totals: { devices: number; durationMs: number };
   stale: boolean;
 }
 const stats = ref<Stats>();
@@ -23,13 +23,12 @@ onMounted(async () => {
       timeout: 5000,
       credentials: 'omit',
     });
+    const { devices, durationMs } = value.totals ?? {};
     if (
       value.product !== 'flair-bloom' ||
       typeof value.stale !== 'boolean' ||
-      !['launches', 'deviceDays', 'devices', 'durationMs'].every(
-        (key) =>
-          Number.isSafeInteger(value.totals?.[key as keyof Stats['totals']]) &&
-          value.totals[key as keyof Stats['totals']] >= 0,
+      ![devices, durationMs].every(
+        (total) => typeof total === 'number' && Number.isSafeInteger(total) && total >= 0,
       )
     )
       throw new Error('无效统计');
@@ -39,12 +38,11 @@ onMounted(async () => {
   }
 });
 const values = computed(() => [
-  { label: '累计启动', value: stats.value?.totals.launches },
-  { label: '累计使用设备日', value: stats.value?.totals.deviceDays },
-  { label: '用户数（按设备）', value: stats.value?.totals.devices },
+  { label: '用户数', value: stats.value?.totals.devices },
   {
-    label: '累计运行小时',
+    label: '累计时长',
     value: stats.value ? Math.floor(stats.value.totals.durationMs / 3600000) : undefined,
+    unit: ' 小时',
   },
 ]);
 </script>
@@ -54,7 +52,7 @@ const values = computed(() => [
       <div v-for="item in values" :key="item.label">
         <dt>{{ item.label }}</dt>
         <dd class="m-0 mt-1 font-mono text-lg text-(--ui-fg)">
-          {{ item.value === undefined ? '—' : item.value.toLocaleString('zh-CN') }}
+          {{ item.value === undefined ? '—' : item.value.toLocaleString('zh-CN') + (item.unit ?? '') }}
         </dd>
       </div>
     </dl>
