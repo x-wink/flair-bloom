@@ -11,7 +11,8 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 use tracing::{info, warn};
 
-pub const DEFAULT_GITHUB_PROXY: &str = "https://gh-proxy.com/";
+use super::update_routes;
+
 pub const UPDATE_DOWNLOAD_PROGRESS_EVENT: &str = "update-download-progress";
 pub const UPDATE_DOWNLOAD_FAILED_EVENT: &str = "update-download-failed";
 /// 检查到新版本但按用户设置不自动下载，交由前端在标题栏提示。
@@ -40,6 +41,7 @@ pub enum CheckTrigger {
 }
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(200);
+const UPDATE_REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 
 /// 保证同一时刻只有一个更新任务在运行。
 pub struct UpdateLock(pub AtomicBool);
@@ -121,7 +123,6 @@ pub async fn check_and_download(
         return Ok(());
     }
 
-    let direct_url = proxy_github_download_url(app, &mut update);
     // silent=true 时前端只画进度条不弹 toast：启动期自动下载不该主动打断用户
     let _ = app.emit(
         "update-downloading",
@@ -131,7 +132,7 @@ pub async fn check_and_download(
         }),
     );
 
-    let bytes = download_with_fallback(app, &mut update, &version, direct_url).await?;
+    let bytes = download_with_fallback(app, &mut update, &version).await?;
 
     save_pending_update(app, &version, &bytes)?;
     let _ = app.emit(
@@ -141,33 +142,28 @@ pub async fn check_and_download(
     Ok(())
 }
 
-/// 先走代理下载，失败了用 `direct_url`（改写前的 GitHub 原始地址）再试一次。
-///
-/// 代理是第三方免费服务，限流或抽风都会让下载失败，而 GitHub 直连在国内虽慢却仍可用，
-/// 比「有新版本但装不上」强。失败事件只在两条路都走不通时才发给前端——回退成功还弹一个
-/// 「下载失败」只会吓人。
 async fn download_with_fallback(
     app: &tauri::AppHandle,
     update: &mut tauri_plugin_updater::Update,
     version: &str,
-    direct_url: Option<tauri::Url>,
 ) -> Result<Vec<u8>, String> {
-    let first = match download_update(app, update, version).await {
-        Ok(bytes) => return Ok(bytes),
-        Err(e) => e,
-    };
-
-    let Some(direct_url) = direct_url else {
-        emit_update_download_failed(app, version, &first.to_string());
-        return Err(format!("下载更新失败: {first}"));
-    };
-
-    warn!("代理下载失败，回退 GitHub 直连: {}", first);
-    update.download_url = direct_url;
-    download_update(app, update, version).await.map_err(|e| {
-        emit_update_download_failed(app, version, &e.to_string());
-        format!("下载更新失败: {e}")
-    })
+    let routes = update_routes::download_order(update).await;
+    let mut last_error = String::from("没有可用的下载线路");
+    for route in routes {
+        update.download_url = route.url;
+        update.timeout = Some(route.timeout);
+        let host = update.download_url.host_str().unwrap_or("未知");
+        info!(host, timeout_secs = route.timeout.as_secs(), "开始下载更新");
+        match download_update(app, update, version).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => {
+                warn!(host, %error, "更新线路失败");
+                last_error = error.to_string();
+            }
+        }
+    }
+    emit_update_download_failed(app, version, &last_error);
+    Err(format!("下载更新失败: {last_error}"))
 }
 
 /// 把下载好的安装包落盘，等待用户点「重启并更新」或下次启动时安装。
@@ -235,7 +231,12 @@ fn build_updater_for(
             // 同版本也读取服务配置；下载决策仍只接受严格更新的版本。
             true
         })
-        .timeout(Duration::from_secs(12))
+        .timeout(UPDATE_REQUEST_TIMEOUT)
+        .configure_client(|client| {
+            client
+                .connect_timeout(UPDATE_REQUEST_TIMEOUT)
+                .read_timeout(UPDATE_REQUEST_TIMEOUT)
+        })
         .endpoints(vec![manifest])
         .map_err(|e| format!("{e}"))?
         .build()
@@ -328,22 +329,6 @@ pub async fn download_update(
     })
 }
 
-/// 把安装包地址改写成代理地址，返回改写前的原始地址供下载失败时回退。
-/// 未改写（非 GitHub 地址，或本来就是代理地址）时返回 `None`。
-pub fn proxy_github_download_url(
-    app: &tauri::AppHandle,
-    update: &mut tauri_plugin_updater::Update,
-) -> Option<tauri::Url> {
-    let proxy_prefix = github_proxy_prefix(app)?;
-
-    let proxied = proxy_github_url(&update.download_url, &proxy_prefix);
-    if proxied == update.download_url {
-        return None;
-    }
-    info!("update download routed through GitHub proxy: {proxy_prefix}");
-    Some(std::mem::replace(&mut update.download_url, proxied))
-}
-
 fn emit_update_download_failed(app: &tauri::AppHandle, version: &str, message: &str) {
     let _ = app.emit(
         UPDATE_DOWNLOAD_FAILED_EVENT,
@@ -377,85 +362,8 @@ fn emit_update_download_progress(
     );
 }
 
-fn github_proxy_prefix(_app: &tauri::AppHandle) -> Option<String> {
-    Some(DEFAULT_GITHUB_PROXY.to_string())
-}
-
-fn normalize_proxy_prefix(prefix: &str) -> String {
-    if prefix.ends_with('/') {
-        prefix.to_string()
-    } else {
-        format!("{prefix}/")
-    }
-}
-
-fn proxy_github_url(url: &tauri::Url, proxy_prefix: &str) -> tauri::Url {
-    let Some(host) = url.host_str() else {
-        return url.clone();
-    };
-    if proxy_host(proxy_prefix).is_some_and(|proxy_host| host.eq_ignore_ascii_case(&proxy_host))
-        || !is_github_host(host)
-    {
-        return url.clone();
-    }
-
-    let proxied = format!("{}{}", normalize_proxy_prefix(proxy_prefix), url.as_str());
-    match tauri::Url::parse(&proxied) {
-        Ok(url) => url,
-        Err(e) => {
-            warn!("invalid GitHub proxy URL: {}", e);
-            url.clone()
-        }
-    }
-}
-
-fn proxy_host(proxy_prefix: &str) -> Option<String> {
-    tauri::Url::parse(proxy_prefix)
-        .ok()
-        .and_then(|url| url.host_str().map(|host| host.to_string()))
-}
-
-fn is_github_host(host: &str) -> bool {
-    host.eq_ignore_ascii_case("github.com")
-        || host.eq_ignore_ascii_case("www.github.com")
-        || host.eq_ignore_ascii_case("api.github.com")
-        || host.eq_ignore_ascii_case("codeload.github.com")
-        || host.ends_with(".githubusercontent.com")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn proxies_github_release_url() {
-        let url =
-            tauri::Url::parse("https://github.com/x-wink/flair-bloom/releases/download/v1/a.zip")
-                .unwrap();
-
-        assert_eq!(
-            proxy_github_url(&url, "https://gh-proxy.com/").as_str(),
-            "https://gh-proxy.com/https://github.com/x-wink/flair-bloom/releases/download/v1/a.zip"
-        );
-    }
-
-    #[test]
-    fn leaves_non_github_url_unchanged() {
-        let url = tauri::Url::parse("https://example.com/latest.json").unwrap();
-
-        assert_eq!(proxy_github_url(&url, "https://gh-proxy.com/"), url);
-    }
-
-    #[test]
-    fn does_not_proxy_proxy_url_again() {
-        let url = tauri::Url::parse(
-            "https://gh-proxy.com/https://github.com/x-wink/flair-bloom/releases/latest/download/latest.json",
-        )
-        .unwrap();
-
-        assert_eq!(proxy_github_url(&url, "https://gh-proxy.com/"), url);
-    }
-
     #[test]
     fn configured_endpoint_is_the_single_first_party_bootstrap() {
         let config: serde_json::Value =

@@ -4,26 +4,36 @@ import type { InstallerKind, ReleaseAsset } from '~/composables/useReleases';
 useHead({ title: '下载气质花按键助手 FlairBloom' });
 
 const route = useRoute();
-const { latest, status } = useReleases();
+const { releases, latest, status } = useReleases();
 
-// 默认发 exe；分享 ?type=msi 给需要走组策略或静默安装的人
+// 默认发最新 EXE，历史公告链接带版本号以下载对应安装包。
 const kind = computed<InstallerKind>(() => (route.query.type === 'msi' ? 'msi' : 'nsis'));
-const asset = computed(() => latest.value?.assets.find((item) => item.kind === kind.value));
-const other = computed(() => latest.value?.assets.find((item) => item.kind !== kind.value));
+const release = computed(() => {
+  const version = route.query.version;
+  return typeof version === 'string'
+    ? releases.value.find((item) => item.tag === version)
+    : latest.value;
+});
+const asset = computed(() => release.value?.assets.find((item) => item.kind === kind.value));
+const other = computed(() => release.value?.assets.find((item) => item.kind !== kind.value));
 const unavailable = computed(
   () => status.value === 'error' || (status.value === 'success' && !asset.value),
 );
 
-const started = ref(false);
-
-// 安装包按 application/octet-stream 下发，跳过去浏览器只弹下载、不离开本页。
-// 只触发一次：清单或查询参数后续变化不应再弹第二个下载
+const downloadUrl = ref<string>();
 watch(
-  asset,
-  (next) => {
-    if (!next || started.value) return;
-    started.value = true;
-    window.location.assign(next.url);
+  () => asset.value?.githubUrl,
+  (_, __, onCleanup) => {
+    downloadUrl.value = undefined;
+    const next = asset.value;
+    if (!import.meta.client || !next) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    void selectReleaseDownload(next, controller.signal).then((url) => {
+      if (controller.signal.aborted || !url) return;
+      downloadUrl.value = url;
+      window.location.assign(url);
+    });
   },
   { immediate: true },
 );
@@ -40,29 +50,30 @@ function label(item: ReleaseAsset): string {
 
       <template v-if="asset">
         <h1 class="mt-6 text-xl font-semibold text-(--ui-fg-strong)">
-          正在下载气质花 {{ latest?.tag }}
+          {{ downloadUrl ? '正在下载气质花' : '正在选择下载线路' }} {{ release?.tag }}
         </h1>
         <p class="mt-2 text-sm text-(--ui-fg-muted)">
           {{ label(asset) }} · {{ formatSize(asset.size) }} · Windows 10 / 11（64 位）
         </p>
         <a
-          :href="asset.url"
+          v-if="downloadUrl"
+          :href="downloadUrl"
           class="mt-6 inline-flex items-center gap-2 rounded-(--ui-radius) bg-(--ui-primary) px-5 py-3 font-semibold text-(--ui-primary-fg) shadow-(--ui-shadow-primary) hover:opacity-90"
         >
           <XIcon name="ph:download-simple" class="size-5" />
           没有开始？点这里下载
         </a>
-        <p v-if="other" class="mt-4 text-sm">
-          <a
-            :href="other.url"
+        <p v-if="other && downloadUrl" class="mt-4 text-sm">
+          <NuxtLink
+            :to="releaseDownloadLocation(other.kind, release?.tag)"
             class="text-(--ui-fg-muted) underline-offset-2 hover:text-(--ui-fg) hover:underline"
-            >改下 {{ label(other) }}</a
+            >改下 {{ label(other) }}</NuxtLink
           >
         </p>
       </template>
 
       <template v-else-if="unavailable">
-        <h1 class="mt-6 text-xl font-semibold text-(--ui-fg-strong)">暂时读不到最新版本</h1>
+        <h1 class="mt-6 text-xl font-semibold text-(--ui-fg-strong)">暂时读不到安装包</h1>
         <p class="mt-2 text-sm text-(--ui-fg-muted)">可以先到 GitHub 发布页下载。</p>
         <a
           :href="`${GITHUB_RELEASES_URL}/latest`"
