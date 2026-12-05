@@ -286,7 +286,7 @@ pub fn relay_key_event(
         .0
         .receive_keyboard(key, is_up, KeyboardInputSource::WebView(occurred_at))
     {
-        // 中继需要这个确认才能继续转发真实的抬起；探测键不会进入热键或录制。
+        // 探测键在送达检测中处理，跳过热键和录制。
         burst_engine::KeyboardReception::SlotProbe => RelayKeyResult {
             accepted_physical: true,
             handled: true,

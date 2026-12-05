@@ -26,11 +26,13 @@ FlairBloom.exe（单一 Tauri 进程）
 
 **退出只有一个出口**：`lib.rs` 的 `shutdown_and_exit`（先 `engine.shutdown()` 再 `app.exit(0)`），托盘「退出」、`exit_app` 命令（面板关闭选「直接退出」、协议对话框「不同意并退出」）、浮窗关闭请求都走它。不走 `window.destroy()`：销毁面板时浮窗窗口仍在窗口表里，进程不会退出，引擎也不会停，结果是窗口全没了但连发还在后台跑。`RunEvent::Exit` 里再 `shutdown()` 一次，兜住不经此函数的退出路径。
 
-**单进程多窗口**：面板与浮窗是同一进程的独立 WebView，通过 `app.emit_all()` 事件通信（`float-active` / `global-enabled-changed` / `theme-changed` / `app-status-changed` / `update-*`），无 Named Pipe。窗口显隐统一走 `lib.rs` 的 `enter_panel_mode`（显示面板、隐藏浮窗）/ `enter_float_mode`（先显示浮窗再隐藏面板，浮窗缺失则保留面板）。激活态规则由前端轮询 `get_rule_states`（`panel/useRuleStates.ts`，面板与浮窗共用；运行 / 暂停分区取自同一快照），活跃集合在前端派生为两者并集。
+**单进程多窗口**：面板与浮窗是同一进程的独立 WebView，通过 Tauri 事件通信（`float-active` / `global-enabled-changed` / `theme-changed` / `app-status-changed` / `update-*`）。窗口显隐统一走 `lib.rs` 的 `enter_panel_mode`（显示面板、隐藏浮窗）／`enter_float_mode`（先显示浮窗再隐藏面板，浮窗缺失则保留面板）。Windows 同步切换 WebView2 控制器的可见性，让页面动效随窗口暂停和恢复。面板与浮窗共用 `useRuleStates`，从 `get_rule_states` 的同一份快照读取运行和暂停分区，活跃集合为两者并集。页面隐藏或上次查询尚未返回时跳过轮询，恢复可见时立即刷新。
 
 **全局开关的切换都广播**：面板 / 浮窗点开关走 `set_global_enabled` 命令，热键走引擎回调，托盘走菜单事件，三条路都刷新托盘（菜单与图标）并广播 `global-enabled-changed`。语音播报只在面板里、只看 `globalEnabled` 状态翻转，且跳过启动加载期。因此「启动后自动开全局」不在后端 `setup` 里直接开——那样面板首帧读到的已是「开」，播报无从触发：后端 `should_auto_enable_on_start` 只做判定（设置、协议已同意、未开机自启三道闸），面板等配置、输入模式恢复（含提权确认）、声音设置都落定后，走与用户点开关同一条 `set_global_enabled` 打开；协议待同意时判定为否，同意后面板再问一次。与启动时恢复配置输入模式是同一思路：后端报事实，前端按用户操作的路径补齐。
 
-WebView 聚焦时 `WH_KEYBOARD_LL` 全局钩子不触发，面板与浮窗都用 `useKeyRelay` 把键盘事件中继到后端 `relay_key_event` 命令，交由引擎统一处理热键 / Toggle 触发 / `pressed_keys` 维护，避免聚焦窗口时热键被吞；同时阻止非编辑区的默认快捷键（F12、Ctrl+Shift+I 等，仅生产构建）。
+WebView 聚焦时可能收不到 `WH_KEYBOARD_LL` 回调，面板与浮窗用 `useKeyRelay` 将键盘事件中继到 `relay_key_event`，由引擎统一处理热键、规则触发和物理按键状态。同一窗口内按键的按下与抬起按顺序发送。切换焦点后，由原生钩子或收到真实抬起的 WebView 更新引擎状态。窗口焦点与显隐事件不产生键盘事件。
+
+Windows 在两个控制器的 `AcceleratorKeyPressed` 事件关闭浏览器专属动作，首个页面即可生效。按键仍由页面接收，输入框编辑和 Tab 焦点导航继续使用 WebView2 默认行为。
 
 **AppHandle 不进 packages**：`win-driver` / `win-input` / `win-sysinfo` / `burst-engine` 所有函数均不接受 `AppHandle`。资源目录由 `commands/driver.rs` 从 `app.path().resource_dir()` 取得后传入，Tauri 状态管理留在 commands 层。
 
