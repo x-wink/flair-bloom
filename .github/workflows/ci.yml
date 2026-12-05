@@ -8,6 +8,7 @@ on:
     paths:
       - 'packages/**'
       - 'apps/main/src-tauri/**'
+      - 'apps/download-routes.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'packages/**'
       - 'apps/main/src-tauri/**'
+      - 'apps/download-routes.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'

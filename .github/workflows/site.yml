@@ -6,23 +6,27 @@ on:
   pull_request:
     paths:
       - 'apps/site/**'
+      - 'apps/download-routes.json'
       - 'apps/main/src/assets/EULA.md'
       - 'apps/main/src/windows/panel/theme.ts'
       - 'apps/main/src/windows/panel/components/markdown-parse.ts'
       - 'apps/main/src/windows/panel/components/StatusLogo.css'
       - 'apps/main/src/windows/panel/jx3/**'
       - 'scripts/jx3-column.test.ts'
+      - 'scripts/release-downloads.test.ts'
       - '.github/workflows/site.yml'
   push:
     branches: [main]
     paths:
       - 'apps/site/**'
+      - 'apps/download-routes.json'
       - 'apps/main/src/assets/EULA.md'
       - 'apps/main/src/windows/panel/theme.ts'
       - 'apps/main/src/windows/panel/components/markdown-parse.ts'
       - 'apps/main/src/windows/panel/components/StatusLogo.css'
       - 'apps/main/src/windows/panel/jx3/**'
       - 'scripts/jx3-column.test.ts'
+      - 'scripts/release-downloads.test.ts'
       - '.github/workflows/site.yml'
     tags:
       - 'site-v*'
@@ -54,6 +58,8 @@ jobs:
       # 剑网三专栏数据随站点发布、应用启动时拉取；字段写错发出去，已装的应用只能提示数据有误
       - name: 剑网三专栏数据校验
         run: node --test ../../scripts/jx3-column.test.ts
+      - name: 下载线路与安装包校验
+        run: node --test ../../scripts/release-downloads.test.ts
       - run: pnpm typecheck
       - run: pnpm build
       - name: 产物断言

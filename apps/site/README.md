@@ -23,13 +23,13 @@
 
 ## 版本数据与下载
 
-页面在浏览器里读 GitHub Releases API（`gh-proxy.com` 代理优先、直连兜底），取最近 10 个稳定版本渲染公告与下载清单；下载地址是加速代理后的 GitHub 地址。安装包流量不经本站服务器，服务器只托管静态页面。
+页面在浏览器里读 GitHub Releases API（`gh-proxy.com` 代理优先、直连兜底），取最近 10 个稳定版本渲染公告与下载清单。下载页从浏览器并行请求同一安装包的小段数据，自动选择首个收到完整片段的代理，测速失败就用 GitHub 原地址。线路与桌面端共用 `apps/download-routes.json`。本站服务器只托管静态页面。
 
-发版后产品页自动跟上，不用重发站点。两条链路都读不到时页面退回「前往 GitHub 发布页」。应用内更新器走的是同一套加速策略，但端点是 GitHub Releases 的 `latest.json`，与本页无关，见主仓 skill 的 `updater.md`。
+发版后产品页自动跟上。两条链路都读不到发布列表时，页面提供 GitHub 发布页。应用内更新器从第一方 bootstrap 读取更新清单，见主仓 skill 的 `updater.md`。
 
 ## 分享下载链接
 
-`https://app.xwink.fun/flair-bloom/download` 打开即开始下载最新版的 exe，加 `?type=msi` 下载 MSI。地址固定，指向哪个版本由页面当场从 GitHub 读出来。
+`https://app.xwink.fun/flair-bloom/download` 打开后自动测速并下载最新版 EXE，加 `?type=msi` 下载 MSI。历史公告链接带 `version` 参数，下载对应的版本。
 
 ## 打印海报与说明书
 

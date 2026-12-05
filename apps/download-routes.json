@@ -1,0 +1,10 @@
+{
+  "sampleBytes": 262144,
+  "timeoutMs": 4500,
+  "proxies": [
+    { "prefix": "https://gh-proxy.com/", "browser": true },
+    { "prefix": "https://gh-proxy.org/", "browser": true },
+    { "prefix": "https://v4.gh-proxy.org/", "browser": true },
+    { "prefix": "https://ghfast.top/", "browser": false }
+  ]
+}

@@ -1,6 +1,6 @@
+import { isReleaseDownloadUrl, RELEASE_API_PROXY } from '../utils/downloadRoutes.ts';
+
 export const GITHUB_RELEASES_URL = `${REPOSITORY}/releases`;
-/** 国内直连 GitHub 基本拉不动，下载与清单都先走这个公共加速代理 */
-export const GITHUB_PROXY = 'https://gh-proxy.com/';
 
 const RELEASES_API = 'https://api.github.com/repos/x-wink/flair-bloom/releases?per_page=10';
 
@@ -10,8 +10,6 @@ export interface ReleaseAsset {
   kind: InstallerKind;
   name: string;
   size: number;
-  /** 加速代理后的下载地址，页面上所有下载入口都用它 */
-  url: string;
   githubUrl: string;
 }
 
@@ -42,8 +40,8 @@ interface GithubRelease {
   assets: GithubAsset[];
 }
 
-export function proxied(url: string): string {
-  return `${GITHUB_PROXY}${url}`;
+export function releaseDownloadLocation(kind: InstallerKind, version?: string) {
+  return { path: '/download', query: { type: kind === 'msi' ? kind : undefined, version } };
 }
 
 export function installerKind(name: string): InstallerKind | undefined {
@@ -63,13 +61,12 @@ function toEntry(release: GithubRelease): ReleaseEntry {
     htmlUrl: release.html_url,
     assets: release.assets.flatMap((asset) => {
       const kind = installerKind(asset.name);
-      if (!kind) return [];
+      if (!kind || !isReleaseDownloadUrl(asset.browser_download_url)) return [];
       return [
         {
           kind,
           name: asset.name,
           size: asset.size,
-          url: proxied(asset.browser_download_url),
           githubUrl: asset.browser_download_url,
         },
       ];
@@ -85,12 +82,11 @@ export function toReleaseEntries(releases: GithubRelease[]): ReleaseEntry[] {
 }
 
 /**
- * 代理优先、GitHub 直连兜底，与应用更新器同一套路：代理限流或抽风时至少还能读到清单。
- * 两条都失败才算失败，页面退回「前往 GitHub 发布页」。
+ * 发布列表先读代理，失败再读 GitHub 原接口。两条都失败时显示 GitHub 发布页。
  */
 async function fetchReleases(): Promise<ReleaseEntry[]> {
   let last: unknown;
-  for (const url of [proxied(RELEASES_API), RELEASES_API]) {
+  for (const url of [RELEASE_API_PROXY + RELEASES_API, RELEASES_API]) {
     try {
       const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
       if (!response.ok) throw new Error(`${url} → ${response.status}`);

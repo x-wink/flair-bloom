@@ -19,7 +19,7 @@ FlairBloom.exe（单一 Tauri 进程）
       ├── 面板 WebView（panel.html）
       └── 浮窗 WebView（panel-float.html）
            │ HTTPS
-   GitHub Releases ← gh-proxy.com 加速（直连兜底）
+   GitHub Releases ← 下载者本机测速选择代理或直连
 ```
 
 **两态不变量**：运行时面板与浮窗恰有一个可见，不存在「两个都藏起来只剩托盘」的中间态——托盘会被用户折叠，那时应用等于失踪。守住它的是三处：系统级最小化被 `on_window_event` 接管进浮窗模式、浮窗的关闭请求转为退出、`enter_float_mode` 在浮窗缺失时保留面板。

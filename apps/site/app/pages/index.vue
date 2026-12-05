@@ -138,14 +138,14 @@ const glowCycle = `${((highlights.length + 1) * GLOW_STAGGER).toFixed(1)}s`;
 
             <XReveal :delay="240">
             <div class="hero-actions mt-8 flex flex-wrap items-center gap-3">
-              <a
+              <NuxtLink
                 v-if="nsis"
-                :href="nsis.url"
+                :to="releaseDownloadLocation(nsis.kind, latest?.tag)"
                 class="inline-flex items-center gap-2 rounded-(--ui-radius) border border-transparent bg-(--ui-primary) px-5 py-3 font-semibold text-(--ui-primary-fg) shadow-(--ui-shadow-primary) hover:opacity-90"
               >
                 <XIcon name="ph:download-simple" class="size-5" />
                 下载 {{ latest?.tag }}
-              </a>
+              </NuxtLink>
               <span
                 v-else-if="!unavailable"
                 class="inline-flex items-center gap-2 rounded-(--ui-radius) border border-(--ui-border) px-5 py-3 text-(--ui-fg-muted)"
@@ -163,29 +163,22 @@ const glowCycle = `${((highlights.length + 1) * GLOW_STAGGER).toFixed(1)}s`;
                 前往 GitHub 下载
                 <XIcon name="ph:arrow-up-right" class="size-5" />
               </a>
-              <a
+              <NuxtLink
                 v-if="msi"
-                :href="msi.url"
+                :to="releaseDownloadLocation(msi.kind, latest?.tag)"
                 class="text-sm text-(--ui-fg-muted) underline-offset-2 hover:text-(--ui-fg) hover:underline"
               >
                 MSI 安装包
-              </a>
+              </NuxtLink>
             </div>
 
             <!-- 清单在浏览器里异步读，读到之前用同样长度的不可见文本占住行高，免得读完把下面整页往下推 -->
             <p class="hero-platform mt-3 text-xs text-(--ui-fg-muted)">
               Windows 10 / 11（64 位）<template v-if="nsis">
                 · {{ formatSize(nsis.size) }} · 发布于
-                {{ formatDate(latest?.publishedAt ?? '') }} ·
-                <a
-                  :href="nsis.githubUrl"
-                  target="_blank"
-                  rel="noopener"
-                  class="underline-offset-2 hover:underline"
-                  >GitHub 下载</a
-                ></template
+                {{ formatDate(latest?.publishedAt ?? '') }}</template
               ><span v-else-if="!unavailable" class="invisible" aria-hidden="true">
-                · 0.0 MB · 发布于 0000-00-00 · GitHub 下载</span
+                · 0.0 MB · 发布于 0000-00-00</span
               >
             </p>
             <p class="hero-support mt-3 text-sm text-(--ui-fg-muted)">
@@ -503,12 +496,12 @@ const glowCycle = `${((highlights.length + 1) * GLOW_STAGGER).toFixed(1)}s`;
             <div class="border-t border-(--ui-primary)/20 px-4 py-4">
               <ReleaseNotes :source="release.notes" />
               <p class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-(--ui-fg-muted)">
-                <a
+                <NuxtLink
                   v-for="asset in release.assets"
                   :key="asset.name"
-                  :href="asset.url"
+                  :to="releaseDownloadLocation(asset.kind, release.tag)"
                   class="hover:text-(--ui-fg)"
-                  >{{ asset.kind === 'nsis' ? 'EXE' : 'MSI' }} · {{ formatSize(asset.size) }}</a
+                  >{{ asset.kind === 'nsis' ? 'EXE' : 'MSI' }} · {{ formatSize(asset.size) }}</NuxtLink
                 >
                 <a
                   :href="release.htmlUrl"
