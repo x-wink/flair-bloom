@@ -6,8 +6,8 @@
 
 面向剑网三 PVE，也适用于需要重复按键的普通软件。高颜值界面与核心按键功能永久免费，支持 Windows 10 / 11 的 64 位系统。
 
-**下载与介绍：[官网](https://app.xwink.fun/flair-bloom/)** · **源码与反馈：[GitHub 仓库](https://github.com/x-wink/flair-bloom)**
-
+**下载与介绍：[官网](https://app.xwink.fun/flair-bloom/)** · **源码与反馈：[GitHub 仓库](https://github.com/x-wink/flair-bloom)**  
+**支持与赞助：[爱发电个人主页](https://ifdian.net/a/xwink)**  
 **交流反馈 QQ 群：1127449168**
 
 ## 打本时，它能帮你做什么
