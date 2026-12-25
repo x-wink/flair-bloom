@@ -149,3 +149,10 @@
   color: var(--fb-text-strong);
   line-height: var(--fb-lh-relaxed);
 }
+
+.license-status-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fb-space-3);
+}

@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 查看已知问题
-    url: https://github.com/x-wink/flair-bloom/issues?q=is%3Aissue+label%3Abug
-    about: 提交前先确认是否已有相同问题
+  - name: 前往新版「气质花」官网（开源社区版已停更）
+    url: https://qzh.xwink.fun/
+    about: 本开源社区版已停止维护；新版功能、下载与社区版归档入口均已迁至 qzh.xwink.fun（交流群：1127449168）
+  - name: 查看历史问题记录
+    url: https://github.com/x-wink/flair-bloom/issues?q=is%3Aissue
+    about: 开源社区版历史问题检索

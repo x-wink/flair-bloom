@@ -50,8 +50,6 @@ export interface TourHost {
   setLayout: (layout: TourSnapshot['layout']) => Promise<void>;
   openSettings: (tab: 'general' | 'hotkeys' | 'sound' | 'profiles') => void;
   closeSettings: () => void;
-  openJx3: () => void;
-  closeJx3: () => void;
   closeMenus: () => void;
   openCreateMenu: () => void;
 }

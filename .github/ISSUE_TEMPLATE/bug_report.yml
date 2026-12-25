@@ -5,7 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢你花时间反馈问题！请尽量填写完整，方便定位和复现。
+        > **提示**：本开源社区版已停止维护，不再受理新功能需求或常规修复。
+        > 请前往新版气质花官网 [qzh.xwink.fun](https://qzh.xwink.fun/) 或加入交流群 `1127449168` 获取支持。
+
+        如需记录社区版已知异常供他人参考，请尽量填写完整信息。
 
   - type: input
     id: version

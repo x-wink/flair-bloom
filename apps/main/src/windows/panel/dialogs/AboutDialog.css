@@ -31,6 +31,34 @@
   padding: 0;
 }
 
+.about-eol-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fb-space-3);
+  padding: var(--fb-space-4);
+  border: 1px solid rgba(var(--fb-color-primary-rgb), 0.22);
+  border-radius: var(--fb-radius-md);
+  background: var(--fb-color-primary-soft);
+}
+
+.about-eol-head {
+  display: flex;
+  align-items: center;
+  gap: var(--fb-space-2);
+}
+
+.about-eol-desc {
+  margin: 0;
+  font-size: var(--fb-fs-sm);
+  color: var(--fb-text-regular);
+  line-height: var(--fb-lh-relaxed);
+}
+
+.about-eol-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .about-section + .about-section {
   margin-top: var(--fb-space-6);
 }
@@ -142,7 +170,7 @@
   border: none;
   padding: 0;
   background: transparent;
-  color: var(--fb-color-primary);
+  color: var(--fb-color-primary-text);
   font: inherit;
   text-align: right;
   text-decoration: underline;

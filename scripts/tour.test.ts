@@ -22,12 +22,11 @@ function host(now: TourSnapshot, calls: string[] = []): TourHost {
     closeMenus: () => { calls.push('close'); },
     openCreateMenu: () => { calls.push('create'); },
     openSettings: () => {}, closeSettings: () => {},
-    openJx3: () => {}, closeJx3: () => {},
   };
 }
 
 test('全部教程最多三句，每句不超过十字，目录与提示也保持简短', () => {
-  assert.equal(TOURS.length, 8);
+  assert.equal(TOURS.length, 7);
   const short = (text: string) => assert.ok(Array.from(text).length <= 10, `文案超长：${text}`);
   for (const tour of TOURS) {
     short(tour.title);

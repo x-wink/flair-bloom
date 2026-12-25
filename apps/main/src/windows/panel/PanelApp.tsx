@@ -17,13 +17,7 @@ import {
 } from 'react';
 import iconUrl from '../../assets/icon-32.png';
 import bgUrl from '../../assets/icon.png';
-import {
-  APP_NAME,
-  AUTHOR_EMAIL,
-  PRODUCT_WEBSITE,
-  PRODUCTS_URL,
-  WINDOWS_RESTART_HINT,
-} from '../../constants';
+import { APP_NAME, PRODUCTS_URL, WINDOWS_RESTART_HINT, newEditionUrl } from '../../constants';
 import HorizontalLayout from './HorizontalLayout';
 import RuleCard, { type CardDragHandlers } from './RuleCard';
 import RuleGroup from './RuleGroup';
@@ -57,8 +51,10 @@ import ProfileNameForm from './components/ProfileNameForm';
 import Tabs from './components/Tabs';
 import { useToast } from './components/Toast';
 import { useImportWelcome } from './useImportWelcome';
+import NewEditionBanner from './components/NewEditionBanner';
 import UpdateProgressBar, { type UpdateDownloadProgress } from './components/UpdateProgressBar';
 import { detectConflicts, severityForKey, severityForRule } from './conflicts';
+import { isHuajianGuideVisible } from './jx3/huajianGuide';
 import TourRunner from './tour/TourRunner';
 import { findTour, TOURS } from './tour/tours';
 import { lastRule } from './tour/tours/helpers';
@@ -137,6 +133,7 @@ const CLOSE_BEHAVIOR_KEY = 'closeBehavior';
 const HOLD_IN_GROUP_HINT_KEY = 'holdInGroupHintDismissed';
 /** 上次兑换时同意过的会员服务协议版本，再兑换时版本没变就默认勾选。 */
 const MEMBERSHIP_AGREED_KEY = 'membershipAgreedVersion';
+const NEW_EDITION_BANNER_DISMISSED_KEY = 'newEditionBannerDismissed';
 const SOUND_KEY = 'sound';
 const THEME_KEY = 'theme';
 // 与后端 bootstrap/update.rs 的 AUTO_UPDATE_KEY 同名，双方读同一份 settings.json
@@ -412,6 +409,7 @@ export default function PanelApp() {
   } | null>(null);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
+  const [newEditionBannerVisible, setNewEditionBannerVisible] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<UpdateDownloadProgress | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const [globalEnabled, setGlobalEnabled] = useState(false);
@@ -897,6 +895,12 @@ export default function PanelApp() {
         if (typeof v === 'boolean') setAutoEnableOnStart(v);
       })
       .catch(() => {});
+    settingsStore
+      .get<boolean>(NEW_EDITION_BANNER_DISMISSED_KEY)
+      .then((dismissed) => {
+        if (dismissed !== true) setNewEditionBannerVisible(true);
+      })
+      .catch(() => setNewEditionBannerVisible(true));
   }, []);
 
   // 主题：从 store 加载主色 + 亮暗模式并立即应用；mode=system 时监听系统配色变化。
@@ -1118,7 +1122,7 @@ export default function PanelApp() {
     });
     const unlistenUpToDate = listen('update-not-available', () => {
       setUpdateProgress(null);
-      toast.info('已是最新版本');
+      toast.info('当前已是开源社区版最终版本');
     });
     // 托盘与面板复用保存屏障，不能先激活后台再补存旧配置。
     const unlistenProfileSwitch = listen<string>('profile-switch-requested', (e) => {
@@ -2529,11 +2533,6 @@ export default function PanelApp() {
       setLayout: switchLayout,
       openSettings: handleShowSettings,
       closeSettings: () => setShowSettings(false),
-      openJx3: () => {
-        closeMenus();
-        setShowJx3(true);
-      },
-      closeJx3: () => setShowJx3(false),
       closeMenus,
       openCreateMenu: () => setCreateMenuOpen(true),
     }),
@@ -2564,7 +2563,6 @@ export default function PanelApp() {
     tourProgress.markIntroSeen().catch(() => {});
     closeMenus();
     setShowSettings(false);
-    setShowJx3(false);
     setActiveTour(undefined);
   }
 
@@ -2610,25 +2608,12 @@ export default function PanelApp() {
     invoke('open_link', { target }).catch((e) => toast.error(`打开链接失败：${e}`));
   }
 
-  // 先复制邮箱再打开 QQ 邮箱网页：网页版没有能预填收件人的写信链接，只能让用户粘贴
-  async function writeMail() {
-    let copied = true;
-    try {
-      await navigator.clipboard.writeText(AUTHOR_EMAIL);
-    } catch {
-      copied = false;
-    }
-    try {
-      await invoke('open_link', { target: 'mail' });
-    } catch {
-      toast.warning(`打不开浏览器，请手动发邮件到 ${AUTHOR_EMAIL}`);
-      return;
-    }
-    toast.success(
-      copied
-        ? '已复制邮箱，在打开的 QQ 邮箱里点「写信」，粘贴到收件人'
-        : `在打开的 QQ 邮箱里点「写信」，收件人填 ${AUTHOR_EMAIL}`,
-    );
+  function handleDismissNewEditionBanner() {
+    setNewEditionBannerVisible(false);
+    settingsStore
+      .set(NEW_EDITION_BANNER_DISMISSED_KEY, true)
+      .then(() => settingsStore.save())
+      .catch(() => {});
   }
 
   function handleShowAbout() {
@@ -2823,6 +2808,12 @@ export default function PanelApp() {
           </button>
         </div>
       </header>
+      {newEditionBannerVisible && (
+        <NewEditionBanner
+          onOpenNewEdition={() => openExternalLink(newEditionUrl('eol-banner'))}
+          onDismiss={handleDismissNewEditionBanner}
+        />
+      )}
       {updateProgress && <UpdateProgressBar progress={updateProgress} />}
 
       <section className="rules-section">
@@ -3311,13 +3302,17 @@ export default function PanelApp() {
               })),
             ],
           },
-          {
-            label: '剑网三专栏',
-            onClick: () => {
-              setMenuOpen(false);
-              setShowJx3(true);
-            },
-          },
+          ...(isHuajianGuideVisible()
+            ? [
+                {
+                  label: '花间攻略与宏',
+                  onClick: () => {
+                    setMenuOpen(false);
+                    setShowJx3(true);
+                  },
+                },
+              ]
+            : []),
           { type: 'divider' },
           {
             label: '新手教程',
@@ -3349,10 +3344,17 @@ export default function PanelApp() {
           { type: 'divider' },
           { label: '诊断修复', onClick: handleShowRepair },
           {
+            label: '新版气质花',
+            onClick: () => {
+              setMenuOpen(false);
+              openExternalLink(newEditionUrl('menu'));
+            },
+          },
+          {
             label: '前往官网',
             onClick: () => {
               setMenuOpen(false);
-              openExternalLink(PRODUCT_WEBSITE);
+              openExternalLink(newEditionUrl('website'));
             },
           },
           {
@@ -3480,8 +3482,8 @@ export default function PanelApp() {
         )}
       </Overlay>
 
-      <Overlay open={showJx3} onClose={() => setShowJx3(false)}>
-        <Jx3ColumnDialog themeColor={theme.color} onClose={() => setShowJx3(false)} />
+      <Overlay open={showJx3 && isHuajianGuideVisible()} onClose={() => setShowJx3(false)}>
+        <Jx3ColumnDialog onClose={() => setShowJx3(false)} />
       </Overlay>
 
       <Overlay open={showTourCatalog} onClose={() => setShowTourCatalog(false)}>
@@ -3530,6 +3532,7 @@ export default function PanelApp() {
             setShowLicense(false);
             if (target === 'settings-profiles') handleShowSettings('profiles');
           }}
+          onOpenNewEdition={() => openExternalLink(newEditionUrl('license'))}
           onClose={() => setShowLicense(false)}
         />
       </Overlay>
@@ -3538,9 +3541,10 @@ export default function PanelApp() {
         <AboutDialog
           appVersion={appVersion}
           onClose={() => setShowAbout(false)}
-          onWriteMail={() => void writeMail()}
+          onEmailCopied={() => toast.success('已复制联系邮箱')}
           onGroupCopied={() => toast.success('已复制群号，在 QQ 中搜索加群')}
-          onOpenWebsite={() => openExternalLink(PRODUCT_WEBSITE)}
+          onOpenWebsite={() => openExternalLink(newEditionUrl('about-website'))}
+          onOpenNewEdition={() => openExternalLink(newEditionUrl('about'))}
           onWebsiteCopied={() => toast.success('已复制官网链接')}
           onCopyFailed={(e) => toast.error(`复制失败：${e}`)}
         />

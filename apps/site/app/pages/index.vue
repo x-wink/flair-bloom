@@ -521,7 +521,7 @@ const glowCycle = `${((highlights.length + 1) * GLOW_STAGGER).toFixed(1)}s`;
           <XReveal>
             <h2 class="text-2xl font-semibold text-(--ui-fg-strong)">支持&帮助</h2>
           </XReveal>
-          <p class="mt-2 text-sm text-(--ui-fg-muted)">期望功能、优化建议、问题报告，欢迎骚扰，邮箱 support@xwink.fun</p>
+          <p class="mt-2 text-sm text-(--ui-fg-muted)">期望功能、优化建议、问题报告，欢迎联系邮箱 support@xwink.fun</p>
           <div class="mt-8 grid gap-4 sm:grid-cols-3">
             <XReveal :delay="stagger(0)" class="ui-glow-card flex flex-col p-5">
               <h3 class="font-semibold text-(--ui-fg-strong)">交流反馈</h3>

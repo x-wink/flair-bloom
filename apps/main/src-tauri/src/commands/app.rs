@@ -11,7 +11,7 @@ use crate::bootstrap::{
 
 pub(crate) const PENDING_UPDATE_DIR: &str = "pending_update";
 
-const SUPPORT_URL: &str = "https://app.xwink.fun/flair-bloom/#support";
+const SUPPORT_URL: &str = "https://qzh.xwink.fun/#support";
 /// QQ 邮箱网页版。「写邮件」打开它、邮箱由前端先复制好：不走 mailto，没设默认邮件程序就打不开，
 /// 设了的多半是启动很慢的 Outlook，点下去像没响应；也不拼写信链接，QQ 邮箱没有公开的写信参数，
 /// 「邮我」分享链接（`qm_share?t=qm_mailme&email=`）带明文邮箱、新版 `wx.mail.qq.com/home/index#/compose`

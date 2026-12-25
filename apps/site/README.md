@@ -1,6 +1,8 @@
-# 产品页 app.xwink.fun/flair-bloom
+# 产品页 app.xwink.fun/flair-bloom（已归档退场）
 
-气质花的对外门面：下载安装包、看更新公告、找支持入口。纯静态 SSG，挂在 app.xwink.fun 的路径下；域名、证书与 `app.xwink.fun` 的 server 块归 xwink-console 仓的 app-site 单元，本目录只负责自己这一段。
+> 本开源社区版产品页已停止维护，原路径 `https://app.xwink.fun/flair-bloom/` 将通过 nginx 301 重定向至新版气质花官网 `https://qzh.xwink.fun/`（新官网保留开源社区版 FlairBloom 下载与测速入口），后续不再推送 `site-v*` tag。
+
+气质花旧版对外门面：下载安装包、看更新公告、找支持入口。纯静态 SSG，挂在 app.xwink.fun 的路径下；域名、证书与 `app.xwink.fun` 的 server 块归 xwink-console 仓的 app-site 单元，本目录只负责自己这一段。
 
 它同时是 `@xwink/*` 私有制品的仓外消费者：按精确版本从私有 registry 安装，不引用 xwink-console 源码。
 
@@ -11,7 +13,7 @@
 | 目录      | 作用                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
 | `app/`    | Nuxt 页面。公告 Markdown 解析与门派色板直接引用 `apps/main` 的同一份源码，网站与应用不会漂 |
-| `deploy/` | 部署脚本、nginx 片段、服务器主机公钥基线                                                   |
+| `deploy/` | nginx 301 重定向片段（指向 `https://qzh.xwink.fun/`）                                      |
 
 为什么不并入仓库根 workspace：根 workspace 的 Tauri 发版流水线会跑 `pnpm install`，并进来就得给那条流水线也配私有制品库凭据。
 
@@ -48,9 +50,9 @@ pnpm dev          # http://localhost:3900/flair-bloom/
 pnpm typecheck && pnpm build
 ```
 
-## 发布
+## 归档与重定向
 
-推 `site-v<semver>` tag 触发 `.github/workflows/site.yml`：类型检查、构建、上传、原子切换版本、验收。产品页发版不经 Tauri updater，不触达应用用户。回滚在服务器上把 `/opt/flair-bloom/www/flair-bloom` 指回 `/opt/flair-bloom/site/previous` 所指目录。
+本目录已停止独立发布（`.github/workflows/site.yml` 与服务器公钥文件已移除，不再推 `site-v*` tag）。服务器上的 `/etc/nginx/vhost.d/app.xwink.fun/flair-bloom.conf` 改为按 `deploy/flair-bloom.conf` 301 重定向至 `https://qzh.xwink.fun/`，历史分享的 `/flair-bloom/download?type=msi&version=...` 保留查询参数由新官网承接。
 
 ## 服务器开通（一次性，需要 root）
 

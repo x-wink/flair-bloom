@@ -40,7 +40,7 @@ use commands::{
         stop_preview, stop_recording, EngineState,
     },
     import_profile::{import_external_config, preview_import, scan_import_configs},
-    jx3::{get_jx3_column, open_jx3_link, Jx3State},
+    jx3::open_jx3_link,
     license::{activate_license, get_license_status, get_membership_agreement, LicenseState},
     log::{log_from_frontend, open_app_dir},
     profile::{
@@ -182,7 +182,6 @@ pub fn run() {
         })
         .manage(EngineState(burst_engine.clone()))
         .manage(ProfileNotice::default())
-        .manage(Jx3State::default())
         .manage(UpdateLock(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
             get_window_binding_status,
@@ -234,7 +233,6 @@ pub fn run() {
             agree_license,
             should_auto_enable_on_start,
             open_link,
-            get_jx3_column,
             open_jx3_link,
             check_update,
             apply_pending_update,
@@ -357,7 +355,6 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 check_for_updates(handle).await;
             });
-            commands::jx3::prefetch(app.handle());
 
             info!("{} started", APP_NAME);
             Ok(())

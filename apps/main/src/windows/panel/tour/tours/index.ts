@@ -2,7 +2,6 @@ import type { TourDef } from '../types';
 import { gameMode } from './game-mode.ts';
 import { gettingStarted } from './getting-started.ts';
 import { groups } from './groups.ts';
-import { jx3 } from './jx3.ts';
 import { layouts } from './layouts.ts';
 import { profiles } from './profiles.ts';
 import { rules } from './rules.ts';
@@ -17,7 +16,6 @@ export const TOURS: TourDef[] = [
   layouts,
   profiles,
   settings,
-  jx3,
 ];
 
 export function findTour(id: string): TourDef | undefined {

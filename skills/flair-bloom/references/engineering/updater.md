@@ -33,7 +33,7 @@
 | 密钥         | GitHub Actions Secrets             | `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`；许可证公钥 `FLAIR_LICENSE_PUBKEYS`（私钥在 billing，见 [profile-format](profile-format.md)） |
 | CI 构建      | GitHub Actions `release.yml`       | 推 `v*` tag 触发 Windows x64 构建、发布 Draft                                                                                                      |
 | Release 正文 | `CHANGELOG.md`                     | `scripts/extract-changelog.ts` 提取当前版本节                                                                                                      |
-| 产品页       | app.xwink.fun/flair-bloom          | `apps/site` 纯静态 SSG；域名与 server 块归 xwink-console 仓的 app-site 单元                                                                        |
+| 官网与下载   | qzh.xwink.fun（原 app.xwink.fun/flair-bloom 301 重定向） | 新官网同站承载闭源新版与开源社区版下载入口；原 `apps/site` 已归档退场，不再推 `site-v*`                                                             |
 | 下载加速     | 预设 GitHub 代理和 GitHub 直连      | 桌面端和官网由下载者本机测速，更新清单由第一方 bootstrap 解析                                                                                   |
 
-产品页提供 `/flair-bloom/`（介绍、下载、公告、支持）与 `/flair-bloom/privacy`（协议与数据政策），版本数据在浏览器里读取 GitHub Releases API，公开累计由第一方 bootstrap 指定的统计接口读取。`/flair-bloom/download` 自动测速并下载最新版 EXE，`?type=msi` 下 MSI，`version` 查询参数用于公告中的历史版本。产品页发版走 `site-v*` tag 与 `.github/workflows/site.yml`，详见 `apps/site/README.md`。
+原产品页（`app.xwink.fun/flair-bloom/`）已退场并 301 重定向至 `https://qzh.xwink.fun/`，新官网保留开源社区版下载、历史版本与协议入口，不再推送 `site-v*` tag。

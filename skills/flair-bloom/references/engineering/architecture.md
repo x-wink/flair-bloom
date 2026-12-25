@@ -157,10 +157,11 @@ AltGr 布局（德语 / 法语 / 波兰语等）把右 Alt 当 AltGr，键盘驱
 - 主面板与浮窗共用 `components/RunningFrame.tsx`，在现有启用描边上叠加单个 Canvas 的连续渐变流光。`ResizeObserver` 按 CSS 尺寸计算圆角内边框，横版／竖版／浮窗自动采用大／中／小尺寸；两道流光相隔半圈，固定每秒一圈。`requestAnimationFrame` 逐帧绘制单层实心渐细倾斜带，头部直接使用所在面板的文字色，避免叠加深色内芯形成空洞；不经 React 或逐帧读取样式，像素比最高为 2。切布局或尺寸变化重建画布与时钟。主题变量 `--fb-frame-*` 推导明暗配色，主题变化时更新画笔；隐藏窗口或减少动态效果时停止绘制。不改变原生窗口尺寸和拖边范围。
 - 流光画布保留 alpha 并关闭 `desynchronized`，通过常规合成保留底层面板；低延迟路径可能在 Windows WebView2 中将透明区域显示为黑底（[Chromium 问题记录](https://issues.chromium.org/issues/450752884)）。流光外缘贴着轨迹，整圈向内渐细扩展，轨迹压住高亮描边内缘半像素，避免抗锯齿留下细缝。主面板与浮窗分别匹配 2px／1px 高亮描边。
 - `StatusLogo` 共用灰调未运行态与彩色运行态，运行时按 0.4 秒周期脉冲、双重扩散虚影；两张独立 Logo 影像以 ease-out 放大至 1.8 倍，透明度从 0.48 渐隐，错开半个周期。`useVisualEnhancement` 从 settings 读取默认开启的 `visualEnhancement` 并广播 `visual-enhancement-changed`，先监听再读取，并用修订号阻止迟到读取或保存覆盖新选择。此开关同时控制流光与 Logo 脉冲虚影；显式关闭持久保留，原有呼吸与键帽高亮不受影响。系统减少动态效果时保留静态 Logo 和描边。
-- 新手引导 `tour/`：八组教程各三步，正文只承载纯文本，每步最多三句、每句不超过十字；上手允许任选开关或长按。`TourRunner.tsx` 负责 DOM 定位，支持单锚点或多锚点联合包围盒，缺少任一目标时等待后提示跳过。教程只读取状态与打开讲解界面，不通过教程状态改变菜单、录键或引擎行为，也不创建示例数据。进度存 `settings.json` 的 `tours` 键，首启内容版本由 `TOUR_INTRO_VERSION` 控制；说明书与教程一一对应。
-- 剑网三专栏（☰ 菜单 → 剑网三专栏，`dialogs/Jx3ColumnDialog.tsx`）：数据格式与校验在 `jx3/column.ts`，界面用的纯计算在 `jx3/view.ts`，断言在 `scripts/jx3-column.test.ts`。数据只有一份 `apps/site/public/jx3/column.json`，产品站发布后的地址是 `https://app.xwink.fun/flair-bloom/jx3/column.json`；后端 `commands/jx3.rs` 启动时后台预取（`prefetch`），按「线上 → `{app_data_dir}/jx3-column.json` 缓存 → 随包快照（`include_str!` 同一个文件）」回落，线上 `schema` 比应用新时也回落并提示更新。取数排队（`Jx3State.loading`）：预取、打开、刷新同时到时依次取，不刷新的请求复用前一个的结果，状态里留下的总是最后返回给界面的那份，外链放行与界面一致。后端只认格式版本与骨架，前端拿到后再跑 `validateColumn`，不合格就提示而不渲染；产品站发布流程先跑 `scripts/jx3-column.test.ts`，坏数据发不出去。应用不直接调 JX3Box：它的接口没有文档，一改格式所有已装客户端都会坏；经产品站中转，坏了改数据重发站点即可。专栏外链走 `open_jx3_link`：`xwink.fun` 根域与任意层级子域名共用应用的 HTTPS 放行规则，其他域名必须出现在后端当前持有的数据里。条目带授权记录（`authorized_at` / `authorized_note`）的常驻展示，不带的公开帖折叠并标来源；宏正文只允许出现在授权条目里，`validateColumn` 拦下。门派 id 与主题预设 id 一致，打开时按主题色默认选中。
+- 新手引导 `tour/`：七组教程各三步，正文只承载纯文本，每步最多三句、每句不超过十字；上手允许任选开关或长按。`TourRunner.tsx` 负责 DOM 定位，支持单锚点或多锚点联合包围盒，缺少任一目标时等待后提示跳过。教程只读取状态与打开讲解界面，不通过教程状态改变菜单、录键或引擎行为，也不创建示例数据。进度存 `settings.json` 的 `tours` 键，首启内容版本由 `TOUR_INTRO_VERSION` 控制；说明书与教程一一对应。
+- 花间攻略与宏（☰ 菜单 → 花间攻略与宏，`dialogs/Jx3ColumnDialog.tsx`）：数据内置在 `jx3/huajianGuide.ts`（仅保留轻尘授权的苍生铸世花间白皮书与三段宏正文），零联网、无本地缓存；由 `isHuajianGuideVisible()` 按北京时间 `HUAJIAN_GUIDE_HIDE_AFTER`（`2027-04-20`，对应西山居春季新赛季窗口）自动隐藏菜单与弹窗入口，断言在 `scripts/jx3-column.test.ts`。外链走 `open_jx3_link`，仅放行内置攻略原帖、JX3Box 首页及 `xwink.fun` 域名规则。
+- 新版气质花轻量提示条（`components/NewEditionBanner.tsx`）：挂在面板顶栏下方、更新进度条同槽位（横竖版共享），关闭状态持久化于 `settings.json` 的 `newEditionBannerDismissed` 键，外链带 `?ref=flair-bloom-app` 归因参数。
 
-- 应用外链统一由 `commands/app.rs` 的 `open_link` 交给系统默认浏览器。`xwink.fun` 根域与所有子域名按解析后的主机名放行 HTTPS 地址，拒绝带凭据的链接及相似域名；邮件、会员协议和 JX3Box 的已有命名目标继续保留。菜单「前往官网」与关于页共用 `PRODUCT_WEBSITE`，关于页同时提供复制链接；「更多产品」打开 `https://app.xwink.fun/`。
+- 应用外链统一由 `commands/app.rs` 的 `open_link` 交给系统默认浏览器。`xwink.fun` 根域与所有子域名按解析后的主机名放行 HTTPS 地址，拒绝带凭据的链接及相似域名；邮件、会员协议、支持页（`https://qzh.xwink.fun/#support`）和 JX3Box 的已有命名目标继续保留。菜单「新版气质花」「前往官网」与关于页统一指向 `https://qzh.xwink.fun/`；「更多产品」打开 `https://app.xwink.fun/`。
 - 冲突检测 `conflicts.ts` 管跨绑定的软性提醒（面板键遮蔽全局键、热键盖住规则触发键、A 的连发键是 B 的触发键），与后端的硬性录入策略互不替代。
 
 ## 数据存储路径
@@ -171,7 +172,6 @@ AltGr 布局（德语 / 法语 / 波兰语等）把右 Alt 当 AltGr，键盘驱
 | 自选提示音         | `{app_data_dir}/sounds/`                                               | 导入时复制进来，settings.json 只存文件名                   |
 | 应用设置           | `{app_data_dir}/settings.json`                                         | `tauri-plugin-store`；复用 `packages/migrate` 迁移基础设施 |
 | 兑换码许可证       | `{app_data_dir}/licenses/<码哈希>.jws`                                 | 一张码一份 billing 签发的原文，可叠加；每次查询重新验签    |
-| 剑网三专栏缓存     | `{app_data_dir}/jx3-column.json`                                       | 上次从产品站取到的列表与取到的时间，取不到线上时用         |
 | 待安装更新包       | `{app_local_data_dir}/pending_update/`                                 | 静默下载完成后暂存                                         |
 | 日志               | `{app_log_dir}/`（Windows `%LOCALAPPDATA%\fun.xwink.flairbloom\logs`） | 按天滚动，保留 7 天，`cleanup_old_logs` 清理               |
 | 崩溃日志           | `{app_log_dir}/crash-{unix_ts}.log`                                    | panic hook 写入                                            |

@@ -22,6 +22,7 @@ interface Props {
   agreedVersion: string | undefined;
   onActivated: (summary: LicenseSummary, agreedVersion: string | undefined) => void;
   onOpenTarget: (target: EntitlementTarget) => void;
+  onOpenNewEdition: () => void;
   onClose: () => void;
 }
 
@@ -70,6 +71,7 @@ export default function LicenseDialog({
   agreedVersion,
   onActivated,
   onOpenTarget,
+  onOpenNewEdition,
   onClose,
 }: Props) {
   const hasLicense = (summary?.licenses.length ?? 0) > 0;
@@ -224,7 +226,11 @@ export default function LicenseDialog({
           {error && <p className="license-error">{error}</p>}
           <p className="license-note">
             只在你点「激活」时联网：先读取协议版本，再提交兑换码换回许可证。之后校验都在本机完成。
-            多张兑换码的权益会叠加。
+            多张兑换码的权益会叠加。新版气质花支持一键认领本机已激活的旧版自定义署名许可证（
+            <button type="button" className="license-link" onClick={onOpenNewEdition}>
+              了解新版 ↗
+            </button>
+            ）。
           </p>
         </div>
       )}
@@ -269,9 +275,22 @@ export default function LicenseDialog({
               </li>
             ))}
           </ul>
-          <button type="button" className="license-link" onClick={() => setView({ kind: 'form' })}>
-            再兑换一张
-          </button>
+          <div className="license-status-actions">
+            <button
+              type="button"
+              className="license-link"
+              onClick={() => setView({ kind: 'form' })}
+            >
+              再兑换一张
+            </button>
+            <p className="license-note">
+              新版气质花支持一键认领本机旧版自定义署名许可证（
+              <button type="button" className="license-link" onClick={onOpenNewEdition}>
+                前往了解 ↗
+              </button>
+              ）。
+            </p>
+          </div>
         </>
       )}
     </DialogShell>
