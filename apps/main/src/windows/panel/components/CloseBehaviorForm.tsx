@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import './CloseBehaviorForm.css';
 
 export type CloseBehavior = 'minimize' | 'exit';
@@ -11,11 +11,21 @@ interface Props {
 export default function CloseBehaviorForm({ defaultChoice, onChange }: Props) {
   const [choice, setChoice] = useState<CloseBehavior>(defaultChoice);
   const [remember, setRemember] = useState(false);
+  const latestRef = useRef<{ choice: CloseBehavior; remember: boolean }>({
+    choice: defaultChoice,
+    remember: false,
+  });
 
-  function update(c: CloseBehavior, r: boolean) {
-    setChoice(c);
-    setRemember(r);
-    onChange(c, r);
+  function updateChoice(nextChoice: CloseBehavior) {
+    latestRef.current = { choice: nextChoice, remember: latestRef.current.remember };
+    setChoice(nextChoice);
+    onChange(nextChoice, latestRef.current.remember);
+  }
+
+  function updateRemember(nextRemember: boolean) {
+    latestRef.current = { choice: latestRef.current.choice, remember: nextRemember };
+    setRemember(nextRemember);
+    onChange(latestRef.current.choice, nextRemember);
   }
 
   return (
@@ -25,7 +35,7 @@ export default function CloseBehaviorForm({ defaultChoice, onChange }: Props) {
           type="radio"
           name="close-choice"
           checked={choice === 'minimize'}
-          onChange={() => update('minimize', remember)}
+          onChange={() => updateChoice('minimize')}
         />
         <span>
           <strong>切换到悬浮窗</strong>
@@ -37,7 +47,7 @@ export default function CloseBehaviorForm({ defaultChoice, onChange }: Props) {
           type="radio"
           name="close-choice"
           checked={choice === 'exit'}
-          onChange={() => update('exit', remember)}
+          onChange={() => updateChoice('exit')}
         />
         <span>
           <strong>直接退出</strong>
@@ -48,7 +58,7 @@ export default function CloseBehaviorForm({ defaultChoice, onChange }: Props) {
         <input
           type="checkbox"
           checked={remember}
-          onChange={(e) => update(choice, e.target.checked)}
+          onChange={(e) => updateRemember(e.target.checked)}
         />
         <span>记住我的选择</span>
       </label>

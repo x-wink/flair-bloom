@@ -25,6 +25,7 @@ import GradientDropZone from './components/GradientDropZone';
 import { requestRuleDeletion } from './ruleDeletion';
 import Button from './components/Button';
 import CloseBehaviorForm, { type CloseBehavior } from './components/CloseBehaviorForm';
+import { executeCloseChoice, normalizeCloseBehavior } from './closeBehavior';
 import { useConfirm, useConfirmOpen } from './components/ConfirmDialog';
 import ContextMenu, { type ContextMenuItem } from './components/ContextMenu';
 import {
@@ -128,7 +129,6 @@ const HOTKEY_LABELS: Record<string, string> = {
 };
 
 const settingsStore = new LazyStore('settings.json');
-const CLOSE_BEHAVIOR_KEY = 'closeBehavior';
 /** D10：某组变成长按与切换混排时的插队提示，勾选「不再提示」后写 true。 */
 const HOLD_IN_GROUP_HINT_KEY = 'holdInGroupHintDismissed';
 /** 上次兑换时同意过的会员服务协议版本，再兑换时版本没变就默认勾选。 */
@@ -423,6 +423,10 @@ export default function PanelApp() {
   const [closeBehaviorPreference, setCloseBehaviorPreference] = useState<CloseBehavior | null>(
     null,
   );
+  const closeBehaviorRef = useRef<CloseBehavior | null>(null);
+  const closeBehaviorWriteRef = useRef<Promise<unknown>>(Promise.resolve());
+  const closingRef = useRef(false);
+  const handleCloseRef = useRef<() => Promise<void>>(async () => {});
   const [inputMode, setInputMode] = useState<InputMode>('sendinput');
   const [interceptionInstalled, setInterceptionInstalled] = useState<DriverStatus>('not_installed');
   const [interceptionIssue, setInterceptionIssue] = useState<string | null>(null);
@@ -978,10 +982,11 @@ export default function PanelApp() {
   }, []);
 
   useEffect(() => {
-    settingsStore
-      .get<CloseBehavior>(CLOSE_BEHAVIOR_KEY)
+    invoke<string | null>('get_close_behavior')
       .then((v) => {
-        setCloseBehaviorPreference(v === 'exit' || v === 'minimize' ? v : null);
+        const next = normalizeCloseBehavior(v);
+        closeBehaviorRef.current = next;
+        setCloseBehaviorPreference(next);
       })
       .catch(() => {});
 
@@ -1130,7 +1135,7 @@ export default function PanelApp() {
     });
     const unlistenClose = getCurrentWindow().onCloseRequested((event) => {
       event.preventDefault();
-      void handleClose();
+      void handleCloseRef.current();
     });
     return () => {
       unlistenAgreement.then((fn) => fn());
@@ -1626,19 +1631,29 @@ export default function PanelApp() {
     }
   }
 
-  function persistCloseBehavior(v: CloseBehavior | null) {
-    const previous = closeBehaviorPreference;
+  function persistCloseBehavior(v: CloseBehavior | null): Promise<boolean> {
+    const previous = closeBehaviorRef.current;
+    closeBehaviorRef.current = v;
     setCloseBehaviorPreference(v);
-    const write =
-      v === null
-        ? settingsStore.delete(CLOSE_BEHAVIOR_KEY)
-        : settingsStore.set(CLOSE_BEHAVIOR_KEY, v);
-    write
-      .then(() => settingsStore.save())
-      .catch(() => {
-        setCloseBehaviorPreference(previous);
+    const task = closeBehaviorWriteRef.current.then(async () => {
+      try {
+        await invoke<void>('set_close_behavior', { behavior: v });
+        return true;
+      } catch (e) {
+        if (closeBehaviorWriteRef.current === task) {
+          closeBehaviorRef.current = previous;
+          setCloseBehaviorPreference(previous);
+        }
+        invoke('log_from_frontend', {
+          level: 'warn',
+          message: `保存关闭行为偏好失败：${String(e)}`,
+        }).catch(() => {});
         toast.warning('保存关闭行为偏好失败');
-      });
+        return false;
+      }
+    });
+    closeBehaviorWriteRef.current = task;
+    return task;
   }
 
   async function toggleGlobal() {
@@ -2445,24 +2460,38 @@ export default function PanelApp() {
   }
 
   async function handleClose() {
+    if (closingRef.current) return;
+    closingRef.current = true;
     try {
-      await profilePersistence.flush();
-    } catch (e) {
-      toast.error(`关闭前保存失败：${e}`);
-      return;
-    }
-    settingsStore
-      .get<CloseBehavior>(CLOSE_BEHAVIOR_KEY)
-      .then((remembered) => {
-        if (remembered === 'exit') invoke('exit_app').catch(() => {});
-        else if (remembered === 'minimize') invoke('minimize_to_float').catch(() => {});
-        else void askCloseBehavior();
-      })
-      .catch(() => {
+      try {
+        await profilePersistence.flush();
+      } catch (e) {
+        toast.error(`关闭前保存失败：${e}`);
+        return;
+      }
+      await closeBehaviorWriteRef.current;
+      let remembered: CloseBehavior | null = null;
+      try {
+        remembered = normalizeCloseBehavior(await invoke<string | null>('get_close_behavior'));
+      } catch (e) {
+        invoke('log_from_frontend', {
+          level: 'warn',
+          message: `读取关闭行为偏好失败：${String(e)}`,
+        }).catch(() => {});
         toast.error('读取关闭行为偏好失败');
-        void askCloseBehavior();
-      });
+      }
+      if (remembered === 'exit') {
+        await invoke<void>('exit_app').catch(() => {});
+      } else if (remembered === 'minimize') {
+        await invoke<void>('minimize_to_float').catch(() => {});
+      } else {
+        await askCloseBehavior();
+      }
+    } finally {
+      closingRef.current = false;
+    }
   }
+  handleCloseRef.current = handleClose;
 
   async function askCloseBehavior() {
     const result: { choice: CloseBehavior; remember: boolean } = {
@@ -2484,9 +2513,17 @@ export default function PanelApp() {
       ),
     });
     if (!ok) return;
-    if (result.remember) persistCloseBehavior(result.choice);
-    if (result.choice === 'exit') invoke('exit_app').catch(() => {});
-    else invoke('minimize_to_float').catch(() => {});
+    await executeCloseChoice({
+      remember: result.remember,
+      choice: result.choice,
+      persist: (choice) => persistCloseBehavior(choice),
+      exitApp: (rememberChoice) =>
+        invoke<void>(
+          'exit_app',
+          rememberChoice ? { rememberCloseBehavior: rememberChoice } : undefined,
+        ).catch(() => {}),
+      minimizeToFloat: () => invoke<void>('minimize_to_float').catch(() => {}),
+    });
   }
 
   function handleShowSettings(tab: SettingsTab = 'general') {
@@ -3437,7 +3474,9 @@ export default function PanelApp() {
           }}
           onHotkeyChange={changeHotkeys}
           onToggleGlobal={() => void toggleGlobal()}
-          onSetCloseBehavior={persistCloseBehavior}
+          onSetCloseBehavior={(choice) => {
+            void persistCloseBehavior(choice);
+          }}
           onToggleAutostart={() => void handleToggleAutostart()}
           onToggleAutoEnableOnStart={(next) => void handleToggleAutoEnableOnStart(next)}
           onToggleRunAsAdmin={() => void handleToggleRunAsAdmin()}

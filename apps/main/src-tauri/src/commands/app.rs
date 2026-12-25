@@ -10,13 +10,10 @@ use crate::bootstrap::{
 };
 
 pub(crate) const PENDING_UPDATE_DIR: &str = "pending_update";
+pub(crate) const CLOSE_BEHAVIOR_KEY: &str = "closeBehavior";
 
 const SUPPORT_URL: &str = "https://qzh.xwink.fun/#support";
-/// QQ 邮箱网页版。「写邮件」打开它、邮箱由前端先复制好：不走 mailto，没设默认邮件程序就打不开，
-/// 设了的多半是启动很慢的 Outlook，点下去像没响应；也不拼写信链接，QQ 邮箱没有公开的写信参数，
-/// 「邮我」分享链接（`qm_share?t=qm_mailme&email=`）带明文邮箱、新版 `wx.mail.qq.com/home/index#/compose`
-/// （带不带 `to=`）实测都只落到收件箱；地址栏里能预填收件人的写信链接带的是本人会话 `sid` 与草稿 `mailid`，
-/// 换个人就失效。
+/// 历史保留的 QQ 邮箱网页路由（关于页已改为一键复制 `support@xwink.fun`，保留此目标以兼容旧调用）。
 const QQ_MAIL_URL: &str = "https://mail.qq.com/";
 
 // 统一在后端校验域名，让各个入口复用同一规则，避免子域名逐个登记或前端自行放行。
@@ -137,6 +134,62 @@ pub fn should_auto_enable_on_start(app: AppHandle) -> bool {
     crate::bootstrap::startup::should_auto_enable_on_start(&app, need_agreement)
 }
 
+fn parse_close_behavior(value: Option<&str>) -> Result<Option<&'static str>, String> {
+    match value {
+        None => Ok(None),
+        Some("exit") => Ok(Some("exit")),
+        Some("minimize") => Ok(Some("minimize")),
+        Some(other) => Err(format!("无效的关闭行为偏好：{other}")),
+    }
+}
+
+fn normalize_stored_close_behavior(value: Option<serde_json::Value>) -> Option<String> {
+    match value.and_then(|v| v.as_str().map(str::to_owned)).as_deref() {
+        Some("exit") => Some("exit".to_string()),
+        Some("minimize") => Some("minimize".to_string()),
+        _ => None,
+    }
+}
+
+fn persist_close_behavior(app: &AppHandle, behavior: Option<&str>) -> Result<(), String> {
+    let normalized = parse_close_behavior(behavior)?;
+    let store = app
+        .store(crate::STORE_PATH)
+        .map_err(|e| format!("无法读取存储: {e}"))?;
+    match normalized {
+        Some(value) => store.set(CLOSE_BEHAVIOR_KEY, serde_json::json!(value)),
+        None => {
+            let _ = store.delete(CLOSE_BEHAVIOR_KEY);
+        }
+    }
+    store
+        .save()
+        .map_err(|e| format!("保存关闭行为偏好失败: {e}"))?;
+    info!("关闭行为偏好已保存：{}", normalized.unwrap_or("每次询问"));
+    Ok(())
+}
+
+/// 读取关闭按钮偏好（`"exit"` / `"minimize"` / `None` 表示每次询问）。
+#[tauri::command]
+pub fn get_close_behavior(app: AppHandle) -> Result<Option<String>, String> {
+    let store = app
+        .store(crate::STORE_PATH)
+        .map_err(|e| format!("无法读取存储: {e}"))?;
+    Ok(normalize_stored_close_behavior(
+        store.get(CLOSE_BEHAVIOR_KEY),
+    ))
+}
+
+/// 保存或清空关闭按钮偏好；直接由后端写入并同步刷盘，避免退出前经过多层前端异步存储调用丢写。
+#[tauri::command]
+pub fn set_close_behavior(app: AppHandle, behavior: Option<String>) -> Result<(), String> {
+    if let Err(e) = persist_close_behavior(&app, behavior.as_deref()) {
+        warn!("{e}");
+        return Err(e);
+    }
+    Ok(())
+}
+
 /// 浮窗"放大"按钮 / 其它呼出入口：显示主面板并隐藏浮窗。
 #[tauri::command]
 pub fn show_main_panel(app: AppHandle) {
@@ -149,8 +202,15 @@ pub fn minimize_to_float(app: AppHandle) {
     crate::enter_float_mode(&app);
 }
 
+/// 退出应用。勾选「记住我的选择」时把偏好随退出命令一并交给后端，确保在停引擎退出进程前同步刷盘。
 #[tauri::command]
-pub fn exit_app(app: AppHandle) {
+pub fn exit_app(app: AppHandle, remember_close_behavior: Option<String>) {
+    info!("收到退出请求（记住关闭行为：{remember_close_behavior:?}）");
+    if let Some(ref behavior) = remember_close_behavior {
+        if let Err(e) = persist_close_behavior(&app, Some(behavior.as_str())) {
+            warn!("退出前保存关闭行为偏好失败: {e}");
+        }
+    }
     crate::shutdown_and_exit(&app);
 }
 
@@ -380,5 +440,31 @@ mod tests {
             assert_eq!(resolve_link(target).unwrap(), expected);
         }
         assert!(resolve_link("unknown").is_err());
+    }
+
+    #[test]
+    fn close_behavior_validation_accepts_known_modes_and_rejects_invalid_values() {
+        assert_eq!(parse_close_behavior(None).unwrap(), None);
+        assert_eq!(parse_close_behavior(Some("exit")).unwrap(), Some("exit"));
+        assert_eq!(
+            parse_close_behavior(Some("minimize")).unwrap(),
+            Some("minimize")
+        );
+        assert!(parse_close_behavior(Some("quit")).is_err());
+        assert!(parse_close_behavior(Some("")).is_err());
+
+        assert_eq!(
+            normalize_stored_close_behavior(Some(serde_json::json!("exit"))).as_deref(),
+            Some("exit")
+        );
+        assert_eq!(
+            normalize_stored_close_behavior(Some(serde_json::json!("minimize"))).as_deref(),
+            Some("minimize")
+        );
+        assert_eq!(
+            normalize_stored_close_behavior(Some(serde_json::json!("invalid"))),
+            None
+        );
+        assert_eq!(normalize_stored_close_behavior(None), None);
     }
 }

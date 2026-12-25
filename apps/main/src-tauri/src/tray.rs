@@ -9,7 +9,7 @@ use tauri::{
     AppHandle, Emitter, Manager, Wry,
 };
 use tauri_plugin_store::StoreExt;
-use tracing::warn;
+use tracing::{info, warn};
 
 /// 「切换配置」菜单项 id 前缀，后接配置文件绝对路径。
 const PROFILE_MENU_PREFIX: &str = "profile:";
@@ -123,6 +123,7 @@ pub fn setup_tray(app: &AppHandle, engine: Arc<BurstEngine>) -> tauri::Result<()
                     crate::enter_panel_mode(app);
                 }
                 "quit" => {
+                    info!("托盘菜单请求退出应用");
                     crate::shutdown_and_exit(app);
                 }
                 _ => {}

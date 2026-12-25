@@ -23,9 +23,9 @@ use bootstrap::{
 };
 use commands::{
     app::{
-        agree_license, apply_pending_update, check_update, exit_app, minimize_to_float,
-        needs_agreement, open_link, set_autostart, set_run_as_admin, should_auto_enable_on_start,
-        show_main_panel,
+        agree_license, apply_pending_update, check_update, exit_app, get_close_behavior,
+        minimize_to_float, needs_agreement, open_link, set_autostart, set_close_behavior,
+        set_run_as_admin, should_auto_enable_on_start, show_main_panel,
     },
     ddhid_diagnostic::export_diagnostic_bundle,
     display_environment::get_display_environment,
@@ -236,6 +236,8 @@ pub fn run() {
             open_jx3_link,
             check_update,
             apply_pending_update,
+            get_close_behavior,
+            set_close_behavior,
             exit_app,
             show_main_panel,
             minimize_to_float,
