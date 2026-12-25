@@ -129,7 +129,7 @@ scripts/                        # bump-version、extract-changelog、check-skill
 ## 文档约定
 
 - 本 skill 是项目文档单一来源：用户可见行为归 `references/manual/<教程 id>.md`（同时改 `tour/tours/<id>.ts`），架构与工程事实归 `references/engineering/*.md`。`CLAUDE.md` 与 `README.md` 只做索引与首屏，不复制正文。
-- 计划：README 末尾「接下来」一节，每条一行，用户视角措辞，不分已定与设想。值得留但未开工的详细设计放 `docs/roadmaps/<name>.md` 标 `Status: draft`。
+- 值得留但未开工的详细设计放 `docs/roadmaps/<name>.md` 标 `Status: draft`。
 - 每个改动的规划落 `docs/roadmaps/<change>.md`（Status / 决策 / 问题清单 / 任务卡 / 工期表），完成后打钩、Status 改 completed、移到 `docs/roadmaps/archive/`。
 - 只描述现状，不写变更史；关键取舍写一句为什么。
 

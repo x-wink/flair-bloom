@@ -29,7 +29,7 @@ MSI 使用 `installer.wxs` 模板，源自 Tauri CLI 2.11.2 的上游模板，�
 ## 步骤
 
 1. 在 `CHANGELOG.md` 的 `[Unreleased]` 填写本次内容。
-2. **发版前更新文档**（强制）：逐一核对并使之与本版本实际行为一致——`README.md`（使用说明、界面示意图、「接下来」列表）、本 skill 的 `references/manual/*`（用户可见行为变了就改对应篇，并同步 `tour/tours/<id>.ts`）与 `references/engineering/*`（架构、约束、schema 版本、目录结构）、`THIRD_PARTY.md` / `EULA.md`（引入 / 变更第三方组件或权限说明时）。跑 `pnpm skills:check`。
+2. **发版前更新文档**（强制）：逐一核对并使之与本版本实际行为一致——`README.md`（使用说明、维护说明与安装入口）、本 skill 的 `references/manual/*`（用户可见行为变了就改对应篇，并同步 `tour/tours/<id>.ts`）与 `references/engineering/*`（架构、约束、schema 版本、目录结构）、`THIRD_PARTY.md` / `EULA.md`（引入 / 变更第三方组件或权限说明时）。跑 `pnpm skills:check`。
 3. `pnpm bump-version X.X.X`：自动同步三处版本号并把 `[Unreleased]` 重命名为 `[X.X.X] - 日期`（`scripts/bump-version.ts`）。
 4. 提交：`chore(release): bump version to X.X.X`。
 5. 获得本次发版的明确授权后，先 `git push origin main`，等待该提交的 CI 和 Coverage 门禁通过；再 `git tag vX.X.X`、`git push origin vX.X.X`。不能把 main 与 tag 一起推送，以免发布先于门禁完成。
@@ -87,4 +87,4 @@ gh api repos/x-wink/flair-bloom/releases/latest --jq '.tag_name'    # updater �
 tmp=$(mktemp -d); gh release download vX.Y.Z --repo x-wink/flair-bloom --pattern latest.json --dir "$tmp"; cat "$tmp/latest.json"
 ```
 
-降险基建（远端最低可用版本、分批灰度、静默更新延迟安装）列在 README「接下来」，可缩小坏版本即时全量铺开的爆炸半径。
+开源社区版已进入最终维护阶段，不再规划新基建。

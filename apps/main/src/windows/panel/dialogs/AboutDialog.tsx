@@ -76,7 +76,7 @@ export default function AboutDialog({
           </div>
           <p className="about-eol-desc">
             本开源社区版已停止维护。新版「气质花」提供免重启虚拟驱动、多角色 CD/账本与 AI
-            管家，可与本版并存安装，并支持无损导入 `.qzh` 配置与一键认领旧版自定义署名权益。
+            管家，可与本版并存安装，并支持无损导入 .qzh 配置与一键认领旧版自定义署名权益。
           </p>
           <div className="about-eol-actions">
             <Button size="sm" onClick={onOpenNewEdition}>

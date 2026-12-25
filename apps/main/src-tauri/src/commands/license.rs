@@ -403,7 +403,7 @@ fn http_client() -> Result<reqwest::Client, ActivationError> {
     build_http_client(REQUEST_TIMEOUT).map_err(failed)
 }
 
-/// 应用自己发请求（激活、剑网三专栏）共用的客户端：rustls 加应用版本号 UA。
+/// 许可证激活请求使用的客户端：rustls 加应用版本号 UA。
 pub(crate) fn build_http_client(timeout: Duration) -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
